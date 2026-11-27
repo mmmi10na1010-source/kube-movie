@@ -354,6 +354,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               )}
             </div>
 
+            {/* Adsterra Smartlink (ID: 32516665) */}
+            <div className="mt-3 pt-2.5 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-2">
+              <a
+                href="https://directyp.org/4/3045e12dc43998cb111afaff856ab5cf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#280914] to-[#1a1310] hover:from-[#3d0e1e] hover:to-[#291d16] border border-[#881337]/60 hover:border-[#D4A373]/70 text-[#E8C088] hover:text-white text-xs font-bold transition-all active:scale-95"
+              >
+                <Zap className="w-3.5 h-3.5 text-[#D4A373] shrink-0" />
+                <span>رابط سريع إضافي للمشاهدة والتحميل (دعم الموقع)</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/90 text-zinc-400 font-normal">إعلان</span>
+              </a>
+            </div>
+
             {adSettings.isEnabled && adSettings.playerBannerHtml && (
               <AdSlot htmlContent={adSettings.playerBannerHtml} label="إعلان ممول" className="mt-3" />
             )}
