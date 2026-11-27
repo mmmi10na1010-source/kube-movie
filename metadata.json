@@ -1,0 +1,6 @@
+{
+  "name": "كيوبي موفي KuBe Movie - منصة البث السينمائي",
+  "description": "موقع كيوبي موفي KuBe Movie الرسمي لمشاهدة وتحميل أحدث الأفلام والمسلسلات العربية والأجنبية المترجمة (أكشن، دراما، إثارة، خيال علمي) بأعلى جودة FHD مجاناً.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

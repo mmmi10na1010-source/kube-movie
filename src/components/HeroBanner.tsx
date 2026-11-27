@@ -1,0 +1,135 @@
+import React from 'react';
+import { Play, Plus, Check, Info, Star } from 'lucide-react';
+import { MediaItem } from '../types';
+import { normalizeImageUrl } from '../utils/imageHelper';
+
+interface HeroBannerProps {
+  item: MediaItem;
+  onPlay: (item: MediaItem) => void;
+  onMoreInfo: (item: MediaItem) => void;
+  isSavedInList: boolean;
+  onToggleList: (id: string) => void;
+}
+
+export const HeroBanner: React.FC<HeroBannerProps> = ({
+  item,
+  onPlay,
+  onMoreInfo,
+  isSavedInList,
+  onToggleList
+}) => {
+  const heroImage = normalizeImageUrl(item.backdropUrl || item.posterUrl);
+  return (
+    <section className="relative w-full h-[65vh] min-h-[480px] max-h-[680px] overflow-hidden select-none">
+      <div className="absolute inset-0 z-0 bg-[#060608]">
+        {heroImage && (
+          <img
+            src={heroImage}
+            alt={item.title}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center scale-105 filter brightness-[0.8] contrast-[1.06]"
+          />
+        )}
+
+        <div className="absolute inset-0 bg-gradient-to-t from-[#060608] via-[#060608]/65 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#060608] via-[#060608]/75 to-transparent" />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto h-full px-4 md:px-8 flex flex-col justify-end pb-12 md:pb-14">
+        <div className="max-w-2xl space-y-3.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#D4A373]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#9F1239]" />
+            <span>
+              {item.isKubeOriginal ? 'حصري على كيوبي موفي' : 'متوفر الآن بأعلى دقة'}
+            </span>
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight text-balance drop-shadow-md">
+            {item.title}
+          </h1>
+
+          <div className="flex flex-wrap items-center gap-2.5 text-xs md:text-sm text-zinc-300 font-medium">
+            {typeof item.rating === 'number' && (
+              <>
+                <div className="flex items-center gap-1 text-amber-400 font-bold">
+                  <Star className="w-3.5 h-3.5 fill-amber-400" />
+                  <span className="tabular-nums">{item.rating.toFixed(1)}</span>
+                </div>
+                <span className="text-zinc-600">·</span>
+              </>
+            )}
+            <span className="tabular-nums">{item.releaseYear}</span>
+            {item.ageRating && (
+              <>
+                <span className="text-zinc-600">·</span>
+                <span className="text-zinc-300">{item.ageRating}</span>
+              </>
+            )}
+            {item.duration && (
+              <>
+                <span className="text-zinc-600">·</span>
+                <span>{item.duration}</span>
+              </>
+            )}
+            <span className="text-zinc-600">·</span>
+            <span className="text-[#D4A373] font-medium">
+              {(item.views || 0).toLocaleString('ar-EG')} مشاهدة
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+            {(item.genres || []).map((g, i) => (
+              <React.Fragment key={g}>
+                <span className="hover:text-[#D4A373] transition-colors">{g}</span>
+                {i < (item.genres?.length || 0) - 1 && <span className="text-zinc-600">·</span>}
+              </React.Fragment>
+            ))}
+          </div>
+
+          <p className="text-sm md:text-base text-zinc-300 line-clamp-3 leading-relaxed max-w-xl text-balance">
+            {item.synopsis}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              onClick={() => onPlay(item)}
+              className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#881337] hover:bg-[#9F1239] text-white font-bold text-sm shadow-md transition-all transform hover:scale-[1.02] active:scale-95"
+            >
+              <Play className="w-4 h-4 fill-current ml-0.5" />
+              <span>مشاهدة الآن</span>
+            </button>
+
+            <button
+              onClick={() => onToggleList(item.id)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-semibold transition-all ${
+                isSavedInList
+                  ? 'bg-[#2b0c14] border-[#881337] text-[#E8C088]'
+                  : 'bg-[#15151d]/85 border-zinc-700 text-zinc-200 hover:bg-[#1f1f2b] hover:border-[#9F1239]/60'
+              }`}
+            >
+              {isSavedInList ? (
+                <>
+                  <Check className="w-4 h-4 text-[#D4A373]" />
+                  <span>في قائمتي</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  <span>إضافة لقائمتي</span>
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={() => onMoreInfo(item)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#15151d]/85 hover:bg-[#1f1f2b] border border-zinc-700 hover:border-zinc-500 text-zinc-200 text-sm font-semibold transition-colors"
+            >
+              <Info className="w-4 h-4 text-zinc-400" />
+              <span>التفاصيل</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
