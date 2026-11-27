@@ -22,7 +22,8 @@ import {
   subscribeToGlobalMediaCatalog,
   fetchGlobalMediaCatalog,
   subscribeToAdSettings,
-  getStoredAdSettings
+  getStoredAdSettings,
+  testFirestoreConnection
 } from './services/storage';
 
 import { Navbar } from './components/Navbar';
@@ -91,16 +92,14 @@ export default function App() {
   }, [adSettings]);
 
   useEffect(() => {
+    testFirestoreConnection();
+
     fetchGlobalMediaCatalog().then((items) => {
-      if (items && items.length > 0) {
-        setMediaItems(items);
-      }
+      setMediaItems(items);
     });
 
     const unsubscribeCatalog = subscribeToGlobalMediaCatalog((cloudItems) => {
-      if (cloudItems && cloudItems.length > 0) {
-        setMediaItems(cloudItems);
-      }
+      setMediaItems(cloudItems);
     });
 
     const unsubscribeAds = subscribeToAdSettings((newAds) => {
@@ -373,8 +372,8 @@ export default function App() {
     }
   };
 
-  const handleResetCatalog = () => {
-    const defaultData = resetMediaCatalogToDefault();
+  const handleResetCatalog = async () => {
+    const defaultData = await resetMediaCatalogToDefault();
     setMediaItems(defaultData);
   };
 

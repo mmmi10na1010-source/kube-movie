@@ -52,7 +52,7 @@ import { normalizeImageUrl, isHtmlViewerImageUrl, getLatestEpisodeNumber } from 
 interface AdminDashboardProps {
   items: MediaItem[];
   onSaveItems: (items: MediaItem[]) => void;
-  onResetCatalog: () => void;
+  onResetCatalog: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -678,10 +678,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  onResetCatalog();
-                  setIsResetConfirmOpen(false);
-                  showToast('تم استعادة الكتالوج الافتراضي الأصلي بنجاح.');
+                onClick={async () => {
+                  try {
+                    await onResetCatalog();
+                    setIsResetConfirmOpen(false);
+                    showToast('تم استعادة الكتالوج الافتراضي الأصلي ومزامنته سحابياً بنجاح.');
+                  } catch (err: any) {
+                    showToast(`فشل استعادة الكتالوج سحابياً: ${err?.message || 'خطأ غير متوقع'}`);
+                  }
                 }}
                 className="px-4 py-2 rounded-xl bg-[#881337] hover:bg-[#9F1239] text-white text-xs font-bold shadow-lg transition-all flex items-center gap-1.5"
               >

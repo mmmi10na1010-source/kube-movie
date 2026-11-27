@@ -4,9 +4,13 @@ import { db } from './firebase';
 import {
   collection,
   doc,
+  getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
+  updateDoc,
   deleteDoc,
+  increment,
   onSnapshot
 } from 'firebase/firestore';
 
@@ -22,6 +26,48 @@ export const ADMIN_CREDENTIALS = {
 
 const KUBE_MEDIA_COLLECTION = 'kube_media_items';
 const KUBE_SETTINGS_COLLECTION = 'kube_site_settings';
+const KUBE_CATALOG_META_DOC = 'catalog_meta';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+}
+
+function logFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+let isInitializingCloud = false;
+let initPromise: Promise<MediaItem[]> | null = null;
+
+/**
+ * Validates Firestore connection on boot.
+ */
+export async function testFirestoreConnection(): Promise<void> {
+  try {
+    await getDocFromServer(doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Firestore client is offline. Please check your Firebase configuration.');
+    }
+  }
+}
 
 /**
  * Sanitizes object deeply to remove all `undefined` values before Firestore writes.
@@ -50,14 +96,39 @@ export function sanitizeForFirestore<T>(data: T): T {
   return data;
 }
 
+async function markCatalogSeeded(): Promise<void> {
+  try {
+    await setDoc(
+      doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC),
+      { seeded: true, updatedAt: new Date().toISOString() },
+      { merge: true }
+    );
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `${KUBE_SETTINGS_COLLECTION}/${KUBE_CATALOG_META_DOC}`);
+  }
+}
+
 export async function saveSingleMediaItemToCloud(item: MediaItem): Promise<void> {
   if (!item || !item.id) {
     throw new Error('العمل المطلوب حفظه غير صالح أو يفتقد لمعرف ID.');
   }
 
-  const cleanItem = sanitizeForFirestore(item);
+  const normalizedItem: MediaItem = {
+    ...item,
+    createdAt: item.createdAt || new Date().toISOString()
+  };
+
+  const cleanItem = sanitizeForFirestore(normalizedItem);
+  const path = `${KUBE_MEDIA_COLLECTION}/${item.id}`;
   const docRef = doc(db, KUBE_MEDIA_COLLECTION, item.id);
-  await setDoc(docRef, cleanItem, { merge: true });
+
+  try {
+    await setDoc(docRef, cleanItem);
+    await markCatalogSeeded();
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, path);
+    throw err;
+  }
 
   try {
     const current = getStoredMediaItems();
@@ -80,8 +151,16 @@ export async function deleteMediaItemFromCloud(itemId: string): Promise<void> {
     throw new Error('معرف العمل غير صالح.');
   }
 
+  const path = `${KUBE_MEDIA_COLLECTION}/${itemId}`;
   const docRef = doc(db, KUBE_MEDIA_COLLECTION, itemId);
-  await deleteDoc(docRef);
+
+  try {
+    await markCatalogSeeded();
+    await deleteDoc(docRef);
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, path);
+    throw err;
+  }
 
   try {
     const current = getStoredMediaItems();
@@ -108,33 +187,72 @@ function normalizeMediaItem(data: any): MediaItem | null {
   };
 }
 
+function sortMediaItems(items: MediaItem[]): MediaItem[] {
+  return [...items].sort((a, b) => {
+    const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return dateB - dateA;
+  });
+}
+
 export async function fetchGlobalMediaCatalog(): Promise<MediaItem[]> {
-  try {
-    const colRef = collection(db, KUBE_MEDIA_COLLECTION);
-    const snapshot = await getDocs(colRef);
-    if (!snapshot.empty) {
-      const items: MediaItem[] = [];
-      snapshot.forEach(docSnap => {
-        const item = normalizeMediaItem({ id: docSnap.id, ...docSnap.data() });
-        if (item) {
-          items.push(item);
-        }
-      });
-      if (items.length > 0) {
-        items.sort((a, b) => {
-          const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          return dateB - dateA;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    isInitializingCloud = true;
+    try {
+      const colRef = collection(db, KUBE_MEDIA_COLLECTION);
+      const snapshot = await getDocs(colRef);
+
+      if (!snapshot.empty) {
+        const items: MediaItem[] = [];
+        snapshot.forEach(docSnap => {
+          const item = normalizeMediaItem({ id: docSnap.id, ...docSnap.data() });
+          if (item) {
+            items.push(item);
+          }
         });
-        localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(items));
-        return items;
+        const sorted = sortMediaItems(items);
+        localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(sorted));
+        markCatalogSeeded();
+        return sorted;
       }
+
+      // Collection is empty: check whether catalog was already seeded before
+      let alreadySeeded = false;
+      try {
+        const metaSnap = await getDoc(doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC));
+        alreadySeeded = metaSnap.exists() && Boolean(metaSnap.data()?.seeded);
+      } catch (metaErr) {
+        logFirestoreError(metaErr, OperationType.GET, `${KUBE_SETTINGS_COLLECTION}/${KUBE_CATALOG_META_DOC}`);
+      }
+
+      if (alreadySeeded) {
+        // Admin intentionally deleted all items — keep catalog empty across all browsers
+        localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify([]));
+        return [];
+      }
+
+      // Brand-new database: seed Firestore ONCE with initial catalog so deletes/edits persist globally
+      for (const item of INITIAL_MEDIA_ITEMS) {
+        if (item && item.id) {
+          const clean = sanitizeForFirestore(item);
+          await setDoc(doc(db, KUBE_MEDIA_COLLECTION, item.id), clean);
+        }
+      }
+      await markCatalogSeeded();
+      localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(INITIAL_MEDIA_ITEMS));
+      return INITIAL_MEDIA_ITEMS;
+    } catch (err) {
+      logFirestoreError(err, OperationType.LIST, KUBE_MEDIA_COLLECTION);
+      return getStoredMediaItems();
+    } finally {
+      isInitializingCloud = false;
+      initPromise = null;
     }
-    return getStoredMediaItems();
-  } catch (err) {
-    console.warn('fetchGlobalMediaCatalog fallback:', err);
-    return getStoredMediaItems();
-  }
+  })();
+
+  return initPromise;
 }
 
 export const subscribeToGlobalMediaCatalog = (
@@ -144,7 +262,7 @@ export const subscribeToGlobalMediaCatalog = (
   try {
     onStatusChange?.('connecting');
     const colRef = collection(db, KUBE_MEDIA_COLLECTION);
-    return onSnapshot(colRef, (snapshot) => {
+    return onSnapshot(colRef, async (snapshot) => {
       onStatusChange?.('connected');
       const cloudItems: MediaItem[] = [];
       snapshot.forEach((docSnap) => {
@@ -154,22 +272,34 @@ export const subscribeToGlobalMediaCatalog = (
         }
       });
 
-      cloudItems.sort((a, b) => {
-        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return dateB - dateA;
-      });
-
-      if (cloudItems.length > 0) {
-        localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(cloudItems));
+      if (cloudItems.length === 0) {
+        if (isInitializingCloud) {
+          return;
+        }
+        try {
+          const metaSnap = await getDoc(doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC));
+          const alreadySeeded = metaSnap.exists() && Boolean(metaSnap.data()?.seeded);
+          if (!alreadySeeded) {
+            return;
+          }
+        } catch {
+          return;
+        }
       }
-      onUpdate(cloudItems);
+
+      const sorted = sortMediaItems(cloudItems);
+      try {
+        localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(sorted));
+      } catch {
+        // ignore quota warnings
+      }
+      onUpdate(sorted);
     }, (error) => {
-      console.warn('Firestore real-time subscription error, using local fallback:', error);
+      logFirestoreError(error, OperationType.LIST, KUBE_MEDIA_COLLECTION);
       onStatusChange?.('error', error.message);
     });
   } catch (err: any) {
-    console.warn('Firestore subscription init warning:', err);
+    logFirestoreError(err, OperationType.LIST, KUBE_MEDIA_COLLECTION);
     onStatusChange?.('error', err?.message);
     return () => {};
   }
@@ -177,32 +307,37 @@ export const subscribeToGlobalMediaCatalog = (
 
 export const seedCloudCatalogWithDefaults = async () => {
   try {
-    const local = getStoredMediaItems();
-    const itemsToSeed = local && local.length > 0 ? local : INITIAL_MEDIA_ITEMS;
-    for (const item of itemsToSeed) {
-      if (item && item.id) {
-        const clean = sanitizeForFirestore(item);
-        await setDoc(doc(db, KUBE_MEDIA_COLLECTION, item.id), clean, { merge: true });
+    const existingSnap = await getDocs(collection(db, KUBE_MEDIA_COLLECTION));
+    const defaultIds = new Set(INITIAL_MEDIA_ITEMS.map(i => i.id));
+    for (const docSnap of existingSnap.docs) {
+      if (!defaultIds.has(docSnap.id)) {
+        await deleteDoc(doc(db, KUBE_MEDIA_COLLECTION, docSnap.id));
       }
     }
+    for (const item of INITIAL_MEDIA_ITEMS) {
+      if (item && item.id) {
+        const clean = sanitizeForFirestore(item);
+        await setDoc(doc(db, KUBE_MEDIA_COLLECTION, item.id), clean);
+      }
+    }
+    await markCatalogSeeded();
   } catch (e) {
-    console.warn('Seed error:', e);
+    logFirestoreError(e, OperationType.WRITE, KUBE_MEDIA_COLLECTION);
+    throw e;
   }
 };
 
 export const getStoredMediaItems = (): MediaItem[] => {
   try {
     const raw = localStorage.getItem(KUBE_MEDIA_STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(INITIAL_MEDIA_ITEMS));
+    if (raw === null) {
       return INITIAL_MEDIA_ITEMS;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(INITIAL_MEDIA_ITEMS));
-      return INITIAL_MEDIA_ITEMS;
+    if (Array.isArray(parsed)) {
+      return parsed;
     }
-    return parsed;
+    return INITIAL_MEDIA_ITEMS;
   } catch {
     return INITIAL_MEDIA_ITEMS;
   }
@@ -212,14 +347,24 @@ export const saveMediaItems = async (items: MediaItem[]): Promise<void> => {
   try {
     localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(items));
 
+    const existingSnap = await getDocs(collection(db, KUBE_MEDIA_COLLECTION));
+    const nextIds = new Set(items.map(i => i.id));
+
+    for (const docSnap of existingSnap.docs) {
+      if (!nextIds.has(docSnap.id)) {
+        await deleteDoc(doc(db, KUBE_MEDIA_COLLECTION, docSnap.id));
+      }
+    }
+
     for (const item of items) {
       if (item && item.id) {
         const clean = sanitizeForFirestore(item);
-        await setDoc(doc(db, KUBE_MEDIA_COLLECTION, item.id), clean, { merge: true });
+        await setDoc(doc(db, KUBE_MEDIA_COLLECTION, item.id), clean);
       }
     }
+    await markCatalogSeeded();
   } catch (err) {
-    console.error('Error saving media items:', err);
+    logFirestoreError(err, OperationType.WRITE, KUBE_MEDIA_COLLECTION);
     throw err;
   }
 };
@@ -230,7 +375,7 @@ export const recordMediaView = (mediaId: string): MediaItem[] => {
     if (item.id === mediaId) {
       const newViews = (item.views || 0) + 1;
       const updatedItem = { ...item, views: newViews };
-      setDoc(doc(db, KUBE_MEDIA_COLLECTION, mediaId), { views: newViews }, { merge: true }).catch(() => {});
+      updateDoc(doc(db, KUBE_MEDIA_COLLECTION, mediaId), { views: increment(1) }).catch(() => {});
       return updatedItem;
     }
     return item;
@@ -245,13 +390,9 @@ export const recordMediaView = (mediaId: string): MediaItem[] => {
 
 export const incrementMediaViews = recordMediaView;
 
-export const resetMediaCatalogToDefault = (): MediaItem[] => {
-  try {
-    localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(INITIAL_MEDIA_ITEMS));
-    seedCloudCatalogWithDefaults();
-  } catch {
-    // ignore
-  }
+export const resetMediaCatalogToDefault = async (): Promise<MediaItem[]> => {
+  localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(INITIAL_MEDIA_ITEMS));
+  await seedCloudCatalogWithDefaults();
   return INITIAL_MEDIA_ITEMS;
 };
 
@@ -355,7 +496,7 @@ export const subscribeToAdSettings = (onUpdate: (settings: AdSettings) => void) 
         onUpdate(formatted);
       }
     }, (err) => {
-      console.warn('Ad settings subscription warning:', err);
+      logFirestoreError(err, OperationType.GET, `${KUBE_SETTINGS_COLLECTION}/ads`);
     });
   } catch {
     return () => {};
@@ -368,7 +509,7 @@ export const saveAdSettings = async (settings: AdSettings): Promise<void> => {
     localStorage.setItem(ADS_STORAGE_KEY, JSON.stringify(clean));
     await setDoc(doc(db, KUBE_SETTINGS_COLLECTION, 'ads'), clean, { merge: true });
   } catch (err) {
-    console.error('Error saving ad settings:', err);
+    logFirestoreError(err, OperationType.WRITE, `${KUBE_SETTINGS_COLLECTION}/ads`);
     throw err;
   }
 };
