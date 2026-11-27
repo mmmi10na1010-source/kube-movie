@@ -1,7 +1,8 @@
 import React from 'react';
 import { Play, Plus, Check, Info, Star } from 'lucide-react';
 import { MediaItem } from '../types';
-import { normalizeImageUrl } from '../utils/imageHelper';
+import { normalizeImageUrl, getLatestEpisodeNumber } from '../utils/imageHelper';
+import { getMediaUrl, getEpisodeUrl } from '../utils/routes';
 
 interface HeroBannerProps {
   item: MediaItem;
@@ -19,6 +20,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   onToggleList
 }) => {
   const heroImage = normalizeImageUrl(item.backdropUrl || item.posterUrl);
+  const latestEp = item.type === 'series' ? getLatestEpisodeNumber(item) : null;
+  const playHref = latestEp ? getEpisodeUrl(item.id, latestEp) : getMediaUrl(item.id);
+  const detailsHref = getMediaUrl(item.id);
   return (
     <section className="relative w-full h-[65vh] min-h-[480px] max-h-[680px] overflow-hidden select-none">
       <div className="absolute inset-0 z-0 bg-[#060608]">
@@ -91,13 +95,17 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              onClick={() => onPlay(item)}
+            <a
+              href={playHref}
+              onClick={(e) => {
+                e.preventDefault();
+                onPlay(item);
+              }}
               className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#881337] hover:bg-[#9F1239] text-white font-bold text-sm shadow-md transition-all transform hover:scale-[1.02] active:scale-95"
             >
               <Play className="w-4 h-4 fill-current ml-0.5" />
               <span>مشاهدة الآن</span>
-            </button>
+            </a>
 
             <button
               onClick={() => onToggleList(item.id)}
@@ -120,13 +128,17 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
               )}
             </button>
 
-            <button
-              onClick={() => onMoreInfo(item)}
+            <a
+              href={detailsHref}
+              onClick={(e) => {
+                e.preventDefault();
+                onMoreInfo(item);
+              }}
               className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#15151d]/85 hover:bg-[#1f1f2b] border border-zinc-700 hover:border-zinc-500 text-zinc-200 text-sm font-semibold transition-colors"
             >
               <Info className="w-4 h-4 text-zinc-400" />
               <span>التفاصيل</span>
-            </button>
+            </a>
           </div>
         </div>
       </div>

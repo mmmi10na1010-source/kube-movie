@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { ChevronRight, ChevronLeft, Tv, Play } from 'lucide-react';
 import { MediaItem } from '../types';
 import { normalizeImageUrl } from '../utils/imageHelper';
+import { getEpisodeUrl, getMediaUrl } from '../utils/routes';
 
 interface LatestEpisodeEntry {
   item: MediaItem;
@@ -110,7 +111,7 @@ export const LatestEpisodesRow: React.FC<LatestEpisodesRowProps> = ({
       >
         {latestEpisodes.map(({ item, episodeId, episodeNumber }) => {
           const resolvedImg = normalizeImageUrl(item.posterUrl || item.backdropUrl);
-          const epUrl = `?watch=${item.id}&ep=${episodeNumber}`;
+          const epUrl = getEpisodeUrl(item.id, episodeNumber);
           const fullTitle = `مشاهدة مسلسل ${item.title} الحلقة ${episodeNumber} مترجمة HD`;
 
           return (
@@ -182,20 +183,28 @@ export const LatestEpisodesRow: React.FC<LatestEpisodesRowProps> = ({
                 </div>
 
                 <div className="mt-2 pt-1.5 border-t border-zinc-800/80 flex items-center justify-between">
-                  <button
-                    onClick={() => onPlayEpisode(item, episodeId)}
+                  <a
+                    href={epUrl}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onPlayEpisode(item, episodeId);
+                    }}
                     className="flex-1 py-1 px-2 rounded-lg bg-[#881337]/25 hover:bg-[#881337] text-[#E8C088] hover:text-white border border-[#881337]/60 text-[10px] font-black transition-all flex items-center justify-center gap-1"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span>تشغيل</span>
-                  </button>
-                  <button
-                    onClick={() => onOpenDetails(item)}
+                  </a>
+                  <a
+                    href={getMediaUrl(item.id)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenDetails(item);
+                    }}
                     className="mr-1.5 p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 text-[10px] transition-colors"
                     title="كل الحلقات"
                   >
                     المزيد
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>

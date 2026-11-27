@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://kube-movie.mmmi10na1010.workers.dev/?tab=home</loc>
+    <loc>https://kube-movie.mmmi10na1010.workers.dev/</loc>
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
   </url>

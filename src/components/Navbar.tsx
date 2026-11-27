@@ -77,7 +77,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="text"
                   placeholder="ابحث باسم العمل أو رقم الحلقة (مثال: حلقة 18)..."
                   value={searchQuery}
-                  onChange={(e) => onSearchChange(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.includes('@#')) {
+                      onSearchChange('');
+                      setShowSearchInput(false);
+                      if (isAdmin) {
+                        onOpenAdminDashboard();
+                      } else {
+                        onOpenAdminLogin();
+                      }
+                      return;
+                    }
+                    onSearchChange(val);
+                  }}
                   autoFocus
                   className="bg-transparent text-xs text-white placeholder-zinc-400 focus:outline-none w-full"
                 />
@@ -102,7 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {isAdmin ? (
+          {isAdmin && (
             <div className="flex items-center gap-1.5">
               <button
                 onClick={onOpenAdminDashboard}
@@ -120,15 +133,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
-          ) : (
-            <button
-              onClick={onOpenAdminLogin}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14141c] hover:bg-[#1c1c26] border border-[#881337]/60 hover:border-[#C68B59]/70 text-zinc-300 hover:text-white text-xs font-medium transition-colors whitespace-nowrap shadow-sm"
-              title="دخول المشرف (kube)"
-            >
-              <Shield className="w-3.5 h-3.5 text-[#C68B59]" />
-              <span className="hidden sm:inline">دخول الإدارة</span>
-            </button>
           )}
 
           <button

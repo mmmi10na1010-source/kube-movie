@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   MediaItem,
   CategoryId,
@@ -32,10 +32,17 @@ import { BrandHub } from './components/BrandHub';
 import { CategoryRow } from './components/CategoryRow';
 import { Top10Row } from './components/Top10Row';
 import { MediaCard } from './components/MediaCard';
-import { MediaDetailsModal } from './components/MediaDetailsModal';
-import { VideoPlayerModal } from './components/VideoPlayerModal';
+import { MediaPage } from './components/MediaPage';
 import { LatestEpisodesRow } from './components/LatestEpisodesRow';
 import { getLatestEpisodeNumber } from './utils/imageHelper';
+import {
+  parseAppRoute,
+  ParsedAppRoute,
+  getHomeUrl,
+  getMediaUrl,
+  getMoviePlayUrl,
+  getEpisodeUrl
+} from './utils/routes';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { KubeIntroModal } from './components/KubeIntroModal';
@@ -46,21 +53,22 @@ import {
   Film,
   Bookmark,
   Search,
-  Shield
+  Shield,
+  ArrowRight
 } from 'lucide-react';
 
 export default function App() {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>(getStoredMediaItems);
+  const [isCatalogLoaded, setIsCatalogLoaded] = useState<boolean>(false);
   const [myListIds, setMyListIds] = useState<string[]>(getMyListIds);
   const [isAdmin, setIsAdmin] = useState<boolean>(isAdminLoggedIn);
 
-  const [activeTab, setActiveTab] = useState<string>('home');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const initialRoute = useMemo(() => parseAppRoute(), []);
+  const [route, setRoute] = useState<ParsedAppRoute>(initialRoute);
+  const [activeTab, setActiveTab] = useState<string>(initialRoute.tab || 'home');
+  const [searchQuery, setSearchQuery] = useState<string>(initialRoute.search || '');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<CategoryId | null>(null);
 
-  const [playingMedia, setPlayingMedia] = useState<MediaItem | null>(null);
-  const [playingEpisodeId, setPlayingEpisodeId] = useState<string | undefined>(undefined);
-  const [detailsMedia, setDetailsMedia] = useState<MediaItem | null>(null);
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState<boolean>(false);
   const [isAdminDashboardOpen, setIsAdminDashboardOpen] = useState<boolean>(false);
   const [isIntroOpen, setIsIntroOpen] = useState<boolean>(false);
@@ -94,12 +102,18 @@ export default function App() {
   useEffect(() => {
     testFirestoreConnection();
 
-    fetchGlobalMediaCatalog().then((items) => {
-      setMediaItems(items);
-    });
+    fetchGlobalMediaCatalog()
+      .then((items) => {
+        setMediaItems(items);
+        setIsCatalogLoaded(true);
+      })
+      .catch(() => {
+        setIsCatalogLoaded(true);
+      });
 
     const unsubscribeCatalog = subscribeToGlobalMediaCatalog((cloudItems) => {
       setMediaItems(cloudItems);
+      setIsCatalogLoaded(true);
     });
 
     const unsubscribeAds = subscribeToAdSettings((newAds) => {
@@ -112,51 +126,123 @@ export default function App() {
     };
   }, []);
 
+  // Sync browser Back / Forward navigation
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const watchId = params.get('watch');
-      const epParam = params.get('ep') || params.get('episode');
-      const searchParam = params.get('search');
-      const tabParam = params.get('tab');
+    const handlePopState = () => {
+      const next = parseAppRoute();
+      setRoute(next);
+      if (next.mode === 'home') {
+        setActiveTab(next.tab || 'home');
+        setSearchQuery(next.search || '');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
-      if (watchId && !detailsMedia && !playingMedia) {
-        const found = mediaItems.find(i => i.id === watchId);
-        if (found) {
-          if (epParam && found.type === 'series' && found.seasons) {
-            const targetNum = Number(epParam);
-            let targetEpId: string | undefined = undefined;
-            for (const s of found.seasons) {
-              const matched = s.episodes?.find(e => e.episodeNumber === targetNum || e.id === epParam);
-              if (matched) {
-                targetEpId = matched.id;
-                break;
-              }
-            }
-            if (targetEpId) {
-              setPlayingMedia(found);
-              setPlayingEpisodeId(targetEpId);
-            } else {
-              setDetailsMedia(found);
-            }
-          } else {
-            setDetailsMedia(found);
-          }
+  const pushPath = useCallback((targetPath: string, replace = false) => {
+    const current = window.location.pathname + window.location.search;
+    if (current !== targetPath) {
+      if (replace) {
+        window.history.replaceState({}, '', targetPath);
+      } else {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
+  }, []);
+
+  const navigateHome = useCallback((tab: string = 'home') => {
+    setActiveTab(tab);
+    setSearchQuery('');
+    setSelectedCategoryFilter(null);
+    setRoute({ mode: 'home', tab });
+    pushPath(getHomeUrl(tab));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pushPath]);
+
+  const navigateToMedia = useCallback((item: MediaItem, autoplay = false) => {
+    setSearchQuery('');
+    if (autoplay && item.type === 'series') {
+      const latestEp = getLatestEpisodeNumber(item);
+      if (latestEp !== null) {
+        setRoute({
+          mode: 'episode',
+          watchId: item.id,
+          epParam: String(latestEp),
+          autoplay: true
+        });
+        pushPath(getEpisodeUrl(item.id, latestEp));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    setRoute({
+      mode: 'details',
+      watchId: item.id,
+      autoplay
+    });
+    pushPath(autoplay && item.type === 'movie' ? getMoviePlayUrl(item.id) : getMediaUrl(item.id));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pushPath]);
+
+  const navigateToEpisode = useCallback((item: MediaItem, epNumberOrId: number | string) => {
+    setSearchQuery('');
+    let epNumber: number | string = epNumberOrId;
+
+    if (item.seasons) {
+      for (const s of item.seasons) {
+        const matched = s.episodes?.find(
+          e => e.id === String(epNumberOrId) || String(e.episodeNumber) === String(epNumberOrId)
+        );
+        if (matched && typeof matched.episodeNumber === 'number') {
+          epNumber = matched.episodeNumber;
+          break;
         }
       }
-      if (searchParam) {
-        setSearchQuery(searchParam);
-      }
-      if (tabParam) {
-        setActiveTab(tabParam);
-      }
-    } catch (e) {
-      console.warn('URL param parse error:', e);
     }
-  }, [mediaItems]);
 
+    setRoute({
+      mode: 'episode',
+      watchId: item.id,
+      epParam: String(epNumber),
+      autoplay: true
+    });
+    pushPath(getEpisodeUrl(item.id, epNumber));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pushPath]);
+
+  const activeRouteItem = useMemo(() => {
+    if (route.mode === 'home' || !route.watchId) return null;
+    return mediaItems.find(i => i.id === route.watchId) || null;
+  }, [route.mode, route.watchId, mediaItems]);
+
+  // Normalize legacy ?watch= URLs cleanly to /watch/... without forcing reload
   useEffect(() => {
-    const activeItem = detailsMedia || playingMedia;
+    if (!activeRouteItem || route.mode === 'home') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('watch')) {
+      let targetUrl = getMediaUrl(activeRouteItem.id);
+      if (route.mode === 'episode' && route.epParam) {
+        let epNum: number | string = route.epParam;
+        if (activeRouteItem.seasons) {
+          for (const s of activeRouteItem.seasons) {
+            const matched = s.episodes?.find(
+              e => e.id === route.epParam || String(e.episodeNumber) === String(route.epParam)
+            );
+            if (matched) {
+              epNum = matched.episodeNumber;
+              break;
+            }
+          }
+        }
+        targetUrl = getEpisodeUrl(activeRouteItem.id, epNum);
+      }
+      pushPath(targetUrl, true);
+    }
+  }, [activeRouteItem, route.mode, route.epParam, pushPath]);
+
+  // Dynamic SEO Head Metadata & Schema.org JSON-LD per standalone page
+  useEffect(() => {
     const origin = window.location.origin;
 
     const setMeta = (name: string, content: string, isProperty = false) => {
@@ -184,39 +270,42 @@ export default function App() {
       link.setAttribute('href', href);
     };
 
-    if (activeItem) {
-      const isMovie = activeItem.type === 'movie';
+    if (activeRouteItem && route.mode !== 'home') {
+      const isMovie = activeRouteItem.type === 'movie';
 
       let currentEpNumber: number | null = null;
-      if (!isMovie) {
-        if (playingEpisodeId && activeItem.seasons) {
-          for (const s of activeItem.seasons) {
-            const found = s.episodes?.find(e => e.id === playingEpisodeId);
-            if (found && typeof found.episodeNumber === 'number') {
-              currentEpNumber = found.episodeNumber;
-              break;
-            }
+      if (!isMovie && route.mode === 'episode' && activeRouteItem.seasons) {
+        const targetNum = Number(route.epParam);
+        for (const s of activeRouteItem.seasons) {
+          const found = s.episodes?.find(
+            e => e.episodeNumber === targetNum || String(e.id) === String(route.epParam)
+          );
+          if (found && typeof found.episodeNumber === 'number') {
+            currentEpNumber = found.episodeNumber;
+            break;
           }
-        }
-        if (currentEpNumber === null) {
-          currentEpNumber = getLatestEpisodeNumber(activeItem);
         }
       }
 
+      const canonicalPath =
+        !isMovie && currentEpNumber !== null
+          ? getEpisodeUrl(activeRouteItem.id, currentEpNumber)
+          : getMediaUrl(activeRouteItem.id);
+      const currentUrl = `${origin}${canonicalPath}`;
+
       const pageTitle = isMovie
-        ? `مشاهدة فيلم ${activeItem.title} مترجم كامل HD اون لاين | كيوبي موفي KuBe Movie`
-        : currentEpNumber
-          ? `مشاهدة مسلسل ${activeItem.title} الحلقة ${currentEpNumber} مترجمة HD اون لاين | كيوبي موفي KuBe Movie`
-          : `مشاهدة مسلسل ${activeItem.title} كامل مترجم بجودة عالية FHD | كيوبي موفي KuBe Movie`;
+        ? `مشاهدة فيلم ${activeRouteItem.title} مترجم كامل HD اون لاين | كيوبي موفي KuBe Movie`
+        : currentEpNumber !== null
+          ? `مشاهدة مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} مترجمة HD اون لاين | كيوبي موفي KuBe Movie`
+          : `مشاهدة مسلسل ${activeRouteItem.title} كامل مترجم بجودة عالية FHD | كيوبي موفي KuBe Movie`;
 
       const metaDesc = isMovie
-        ? `مشاهدة وتحميل ${activeItem.title} (${activeItem.releaseYear}) فيلم ${activeItem.genres?.join('، ') || ''} بجودة 1080p FHD مع روابط وسيرفرات سريعة VIP على كيوبي موفي KuBe Movie.`
-        : currentEpNumber
-          ? `مشاهدة وتحميل مسلسل ${activeItem.title} الحلقة ${currentEpNumber} (${activeItem.releaseYear}) مترجمة كاملة بجودة عالية 1080p FHD مع سيرفرات مشاهدة سريعة VIP على كيوبي موفي.`
-          : `مشاهدة وتحميل مسلسل ${activeItem.title} (${activeItem.releaseYear}) كامل مترجم بجودة 1080p FHD مع سيرفرات مشاهدة مباشرة VIP على كيوبي موفي.`;
+        ? `مشاهدة وتحميل فيلم ${activeRouteItem.title} (${activeRouteItem.releaseYear}) ${activeRouteItem.genres?.join('، ') || ''} بجودة 1080p FHD مع سيرفرات سريعة VIP على كيوبي موفي KuBe Movie.`
+        : currentEpNumber !== null
+          ? `مشاهدة وتحميل مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} (${activeRouteItem.releaseYear}) مترجمة كاملة بجودة عالية 1080p FHD مع سيرفرات مشاهدة سريعة VIP على كيوبي موفي.`
+          : `مشاهدة وتحميل مسلسل ${activeRouteItem.title} (${activeRouteItem.releaseYear}) كامل جميع الحلقات مترجم بجودة 1080p FHD على كيوبي موفي.`;
 
-      const currentUrl = `${origin}${window.location.pathname}?watch=${activeItem.id}${currentEpNumber ? `&ep=${currentEpNumber}` : ''}`;
-      const posterImg = activeItem.posterUrl || activeItem.backdropUrl || `${origin}/favicon.ico`;
+      const posterImg = activeRouteItem.posterUrl || activeRouteItem.backdropUrl || `${origin}/favicon.ico`;
 
       document.title = pageTitle;
       setMeta('description', metaDesc);
@@ -232,15 +321,6 @@ export default function App() {
       setMeta('twitter:title', pageTitle);
       setMeta('twitter:description', metaDesc);
 
-      const url = new URL(window.location.href);
-      url.searchParams.set('watch', activeItem.id);
-      if (currentEpNumber) {
-        url.searchParams.set('ep', String(currentEpNumber));
-      } else {
-        url.searchParams.delete('ep');
-      }
-      window.history.replaceState({}, '', url.toString());
-
       let script = document.getElementById('kube-schema-jsonld') as HTMLScriptElement | null;
       if (!script) {
         script = document.createElement('script');
@@ -248,48 +328,58 @@ export default function App() {
         script.type = 'application/ld+json';
         document.head.appendChild(script);
       }
+
       const categoryNames: Record<string, string> = {
         arabic_cinema: 'أفلام ومسلسلات عربية',
         foreign_action: 'أفلام ومسلسلات أكشن وإثارة',
         foreign_drama: 'مسلسلات وأفلام دراما أجنبية',
         foreign_scifi: 'أفلام ومسلسلات خيال علمي ورعب'
       };
-      const catLabel = categoryNames[activeItem.categoryId] || 'أفلام ومسلسلات';
+      const categoryTabs: Record<string, string> = {
+        arabic_cinema: 'arabic',
+        foreign_action: 'action',
+        foreign_drama: 'drama',
+        foreign_scifi: 'scifi'
+      };
+      const catLabel = categoryNames[activeRouteItem.categoryId] || 'أفلام ومسلسلات';
+      const catTab = categoryTabs[activeRouteItem.categoryId] || 'home';
 
       const schemaData = {
         '@context': 'https://schema.org',
         '@graph': [
           {
-            '@type': isMovie ? 'Movie' : currentEpNumber ? 'TVEpisode' : 'TVSeries',
+            '@type': isMovie ? 'Movie' : currentEpNumber !== null ? 'TVEpisode' : 'TVSeries',
             'name': isMovie
-              ? activeItem.title
-              : currentEpNumber
-                ? `${activeItem.title} الحلقة ${currentEpNumber}`
-                : activeItem.title,
-            'alternateName': activeItem.originalTitle || undefined,
+              ? activeRouteItem.title
+              : currentEpNumber !== null
+                ? `${activeRouteItem.title} الحلقة ${currentEpNumber}`
+                : activeRouteItem.title,
+            'alternateName': activeRouteItem.originalTitle || undefined,
             'headline': isMovie
-              ? activeItem.title
-              : currentEpNumber
-                ? `${activeItem.title} الحلقة ${currentEpNumber}`
-                : activeItem.title,
-            'episodeNumber': currentEpNumber || undefined,
+              ? activeRouteItem.title
+              : currentEpNumber !== null
+                ? `${activeRouteItem.title} الحلقة ${currentEpNumber}`
+                : activeRouteItem.title,
+            'episodeNumber': currentEpNumber ?? undefined,
             'partOfSeries': !isMovie
               ? {
                   '@type': 'TVSeries',
-                  'name': activeItem.title,
-                  'url': `${origin}${window.location.pathname}?watch=${activeItem.id}`
+                  'name': activeRouteItem.title,
+                  'url': `${origin}${getMediaUrl(activeRouteItem.id)}`
                 }
               : undefined,
             'image': posterImg,
-            'description': activeItem.synopsis,
-            'datePublished': `${activeItem.releaseYear}-01-01`,
-            'genre': activeItem.genres,
+            'description': activeRouteItem.synopsis,
+            'datePublished': `${activeRouteItem.releaseYear}-01-01`,
+            'genre': activeRouteItem.genres,
             'inLanguage': 'ar',
+            'url': currentUrl,
             'aggregateRating': {
               '@type': 'AggregateRating',
-              'ratingValue': activeItem.rating || 8.6,
+              'ratingValue': activeRouteItem.rating || 8.6,
               'bestRating': 10,
-              'ratingCount': activeItem.views && activeItem.views > 20 ? activeItem.views : 1850
+              'ratingCount':
+                activeRouteItem.views && activeRouteItem.views > 20 ? activeRouteItem.views : 1850
             },
             'offers': {
               '@type': 'Offer',
@@ -312,15 +402,15 @@ export default function App() {
                 '@type': 'ListItem',
                 'position': 2,
                 'name': catLabel,
-                'item': `${origin}/?tab=${activeItem.categoryId}`
+                'item': `${origin}${getHomeUrl(catTab)}`
               },
               {
                 '@type': 'ListItem',
                 'position': 3,
-                'name': activeItem.title,
-                'item': `${origin}/?watch=${activeItem.id}`
+                'name': activeRouteItem.title,
+                'item': `${origin}${getMediaUrl(activeRouteItem.id)}`
               },
-              ...(currentEpNumber
+              ...(currentEpNumber !== null
                 ? [
                     {
                       '@type': 'ListItem',
@@ -341,23 +431,14 @@ export default function App() {
       document.title = 'كيوبي موفي KuBe Movie | موقع مشاهدة وتحميل الأفلام والمسلسلات العربية والأجنبية مترجمة';
       const homeDesc =
         'موقع كيوبي موفي KuBe Movie الرسمي لمشاهدة وتحميل أحدث الأفلام والمسلسلات العربية والمصرية والأجنبية المترجمة (أكشن، دراما، إثارة، خيال علمي) كاملة مجاناً وبأعلى جودة FHD.';
+      const canonicalHome = activeTab && activeTab !== 'home' ? `${origin}${getHomeUrl(activeTab)}` : `${origin}/`;
       setMeta('description', homeDesc);
       setMeta('og:title', 'كيوبي موفي KuBe Movie | أفلام ومسلسلات عربية وأجنبية مترجمة', true);
       setMeta('og:description', homeDesc, true);
-      setCanonical(`${origin}/`);
-
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('watch')) {
-        url.searchParams.delete('watch');
-        url.searchParams.delete('ep');
-        window.history.replaceState(
-          {},
-          '',
-          url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '')
-        );
-      }
+      setMeta('og:url', canonicalHome, true);
+      setCanonical(canonicalHome);
     }
-  }, [detailsMedia, playingMedia, playingEpisodeId, searchQuery]);
+  }, [activeRouteItem, route.mode, route.epParam, searchQuery, activeTab]);
 
   const featuredItem = useMemo(() => {
     return mediaItems.find(i => i.isFeatured) || mediaItems[0];
@@ -377,12 +458,12 @@ export default function App() {
     setMediaItems(defaultData);
   };
 
-  const handleToggleWatchlist = (id: string) => {
+  const handleToggleWatchlist = useCallback((id: string) => {
     const updated = toggleMyList(id);
     setMyListIds(updated);
-  };
+  }, []);
 
-  const isSavedInList = (id: string) => myListIds.includes(id);
+  const isSavedInList = useCallback((id: string) => myListIds.includes(id), [myListIds]);
 
   const handleAdminLoginSuccess = () => {
     setIsAdmin(true);
@@ -395,14 +476,10 @@ export default function App() {
     setIsAdminDashboardOpen(false);
   };
 
-  const handlePlayMedia = (item: MediaItem, episodeId?: string) => {
-    const updated = recordMediaView(item.id);
+  const handleRecordView = useCallback((mediaId: string) => {
+    const updated = recordMediaView(mediaId);
     setMediaItems(updated);
-
-    setPlayingMedia(item);
-    setPlayingEpisodeId(episodeId);
-    setDetailsMedia(null);
-  };
+  }, []);
 
   const handleSelectCategoryFromHub = (categoryId: CategoryId) => {
     setSelectedCategoryFilter(categoryId);
@@ -481,18 +558,21 @@ export default function App() {
     return result;
   }, [mediaItems, searchQuery, activeTab, selectedCategoryFilter, myListIds]);
 
+  const isWatchRoute = route.mode !== 'home' && !searchQuery.trim();
+
   return (
     <div className="min-h-screen bg-[#060608] text-zinc-100 flex flex-col selection:bg-red-600 selection:text-white">
       <Navbar
-        activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          setSearchQuery('');
-          setSelectedCategoryFilter(null);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        activeTab={isWatchRoute ? '' : activeTab}
+        onSelectTab={(tab) => navigateHome(tab)}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          if (q.trim() && route.mode !== 'home') {
+            setRoute({ mode: 'home', tab: 'home' });
+            pushPath('/', true);
+          }
+        }}
         isAdmin={isAdmin}
         onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
         onOpenAdminDashboard={() => setIsAdminDashboardOpen(true)}
@@ -534,8 +614,8 @@ export default function App() {
                   <MediaCard
                     key={item.id}
                     item={item}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList(item.id)}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -543,13 +623,55 @@ export default function App() {
               </div>
             )}
           </div>
+        ) : isWatchRoute ? (
+          activeRouteItem ? (
+            <MediaPage
+              item={activeRouteItem}
+              allItems={mediaItems}
+              mode={route.mode === 'episode' ? 'episode' : 'details'}
+              epParam={route.epParam}
+              autoplay={route.autoplay}
+              adSettings={adSettings}
+              isSavedInList={isSavedInList(activeRouteItem.id)}
+              isItemSaved={isSavedInList}
+              onToggleList={handleToggleWatchlist}
+              onNavigateHome={navigateHome}
+              onNavigateToMedia={navigateToMedia}
+              onNavigateToEpisode={navigateToEpisode}
+              onRecordView={handleRecordView}
+            />
+          ) : !isCatalogLoaded ? (
+            <div className="max-w-3xl mx-auto px-4 py-28 text-center space-y-4">
+              <div className="w-10 h-10 border-4 border-[#881337]/30 border-t-[#D4A373] rounded-full animate-spin mx-auto" />
+              <p className="text-sm text-zinc-400 font-medium">جاري تحميل صفحة العمل...</p>
+            </div>
+          ) : (
+            <div className="max-w-2xl mx-auto px-4 py-24 text-center space-y-4">
+              <Film className="w-14 h-14 text-zinc-600 mx-auto" />
+              <h1 className="text-2xl font-black text-white">الصفحة غير موجودة</h1>
+              <p className="text-sm text-zinc-400">
+                تعذر العثور على الفيلم أو المسلسل المطلوب. ربما تم حذفه أو تغيير رابطه.
+              </p>
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateHome('home');
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#881337] hover:bg-[#9F1239] text-white text-sm font-bold transition-colors"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>العودة للصفحة الرئيسية</span>
+              </a>
+            </div>
+          )
         ) : activeTab === 'home' ? (
           <div>
             {featuredItem && (
               <HeroBanner
                 item={featuredItem}
-                onPlay={handlePlayMedia}
-                onMoreInfo={setDetailsMedia}
+                onPlay={(target) => navigateToMedia(target, true)}
+                onMoreInfo={(target) => navigateToMedia(target, false)}
                 isSavedInList={isSavedInList(featuredItem.id)}
                 onToggleList={handleToggleWatchlist}
               />
@@ -569,8 +691,8 @@ export default function App() {
               <>
                 <Top10Row
                   items={mediaItems}
-                  onPlay={handlePlayMedia}
-                  onOpenDetails={setDetailsMedia}
+                  onPlay={(target) => navigateToMedia(target, true)}
+                  onOpenDetails={(target) => navigateToMedia(target, false)}
                   isSavedInList={isSavedInList}
                   onToggleList={handleToggleWatchlist}
                 />
@@ -583,20 +705,16 @@ export default function App() {
 
                 <LatestEpisodesRow
                   items={mediaItems}
-                  onPlayEpisode={(item, epId) => {
-                    setPlayingMedia(item);
-                    setPlayingEpisodeId(epId);
-                    setDetailsMedia(null);
-                  }}
-                  onOpenDetails={setDetailsMedia}
+                  onPlayEpisode={(item, epId) => navigateToEpisode(item, epId)}
+                  onOpenDetails={(target) => navigateToMedia(target, false)}
                 />
 
                 <div id="section-arabic_cinema">
                   <CategoryRow
                     category={CATEGORIES_ORDERED[0]}
                     items={mediaItems.filter(i => i.categoryId === 'arabic_cinema')}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -606,8 +724,8 @@ export default function App() {
                   <CategoryRow
                     category={CATEGORIES_ORDERED[1]}
                     items={mediaItems.filter(i => i.categoryId === 'foreign_action')}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -617,8 +735,8 @@ export default function App() {
                   <CategoryRow
                     category={CATEGORIES_ORDERED[2]}
                     items={mediaItems.filter(i => i.categoryId === 'foreign_drama')}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -628,8 +746,8 @@ export default function App() {
                   <CategoryRow
                     category={CATEGORIES_ORDERED[3]}
                     items={mediaItems.filter(i => i.categoryId === 'foreign_scifi')}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -668,7 +786,7 @@ export default function App() {
                       يمكنك إضافة أي فيلم أو مسلسل إلى قائمتك بالنقر على زر (+) لحفظه والمشاهدة لاحقاً.
                     </p>
                     <button
-                      onClick={() => setActiveTab('home')}
+                      onClick={() => navigateHome('home')}
                       className="mt-4 px-4 py-2 rounded-xl bg-[#881337] hover:bg-[#9F1239] text-white text-xs font-bold"
                     >
                       تصفح الأعمال الآن
@@ -687,8 +805,8 @@ export default function App() {
                   <MediaCard
                     key={item.id}
                     item={item}
-                    onPlay={handlePlayMedia}
-                    onOpenDetails={setDetailsMedia}
+                    onPlay={(target) => navigateToMedia(target, true)}
+                    onOpenDetails={(target) => navigateToMedia(target, false)}
                     isSavedInList={isSavedInList(item.id)}
                     onToggleList={handleToggleWatchlist}
                   />
@@ -708,21 +826,17 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-6 text-zinc-400">
-            <button
-              onClick={() => {
-                if (isAdmin) {
-                  setIsAdminDashboardOpen(true);
-                } else {
-                  setIsAdminLoginOpen(true);
-                }
-              }}
-              className="hover:text-[#D4A373] transition-colors flex items-center gap-1 font-medium"
-            >
-              <Shield className="w-3.5 h-3.5 text-[#C68B59]" />
-              <span>{isAdmin ? 'لوحة تحكم المشرف' : 'تسجيل دخول المشرف (kube)'}</span>
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="flex flex-wrap items-center justify-center gap-6 text-zinc-400">
+              <button
+                onClick={() => setIsAdminDashboardOpen(true)}
+                className="hover:text-[#D4A373] transition-colors flex items-center gap-1 font-medium"
+              >
+                <Shield className="w-3.5 h-3.5 text-[#C68B59]" />
+                <span>لوحة تحكم المشرف</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="max-w-7xl mx-auto mt-6 pt-5 border-t border-zinc-800/50 flex flex-col sm:flex-row items-center justify-between text-[11px] text-zinc-500 gap-2">
@@ -730,28 +844,6 @@ export default function App() {
           <span className="font-mono">KuBe Movie Stream Engine</span>
         </div>
       </footer>
-
-      {playingMedia && (
-        <VideoPlayerModal
-          item={playingMedia}
-          initialEpisodeId={playingEpisodeId}
-          onClose={() => setPlayingMedia(null)}
-          onRecordView={(mediaId) => {
-            const updated = recordMediaView(mediaId);
-            setMediaItems(updated);
-          }}
-        />
-      )}
-
-      {detailsMedia && (
-        <MediaDetailsModal
-          item={detailsMedia}
-          onClose={() => setDetailsMedia(null)}
-          onPlay={handlePlayMedia}
-          isSavedInList={isSavedInList(detailsMedia.id)}
-          onToggleList={handleToggleWatchlist}
-        />
-      )}
 
       <AdminLoginModal
         isOpen={isAdminLoginOpen}

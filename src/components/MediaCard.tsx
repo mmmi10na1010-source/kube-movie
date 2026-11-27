@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Play, Info, Star, Eye } from 'lucide-react';
 import { MediaItem } from '../types';
 import { normalizeImageUrl, getLatestEpisodeNumber } from '../utils/imageHelper';
+import { getMediaUrl } from '../utils/routes';
 
 interface MediaCardProps {
   item: MediaItem;
@@ -29,7 +30,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
       className="group relative flex flex-col rounded-2xl overflow-hidden bg-[#101016] border border-zinc-800/90 hover:border-[#9F1239]/80 transition-all duration-300 hover:shadow-xl hover:-translate-y-1"
     >
       <a
-        href={`?watch=${item.id}`}
+        href={getMediaUrl(item.id)}
         onClick={(e) => {
           e.preventDefault();
           onOpenDetails(item);
@@ -89,7 +90,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           }`}
         >
           <button
+            type="button"
             onClick={(e) => {
+              e.preventDefault();
               e.stopPropagation();
               onPlay(item);
             }}
@@ -101,7 +104,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={(e) => {
+              e.preventDefault();
               e.stopPropagation();
               onOpenDetails(item);
             }}
@@ -117,7 +122,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         <div>
           <h3 className="text-xs sm:text-sm font-black line-clamp-1">
             <a
-              href={`?watch=${item.id}`}
+              href={getMediaUrl(item.id)}
               onClick={(e) => {
                 e.preventDefault();
                 onOpenDetails(item);

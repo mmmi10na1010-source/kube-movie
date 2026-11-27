@@ -48,6 +48,7 @@ import {
   saveMediaItems
 } from '../services/storage';
 import { normalizeImageUrl, isHtmlViewerImageUrl, getLatestEpisodeNumber } from '../utils/imageHelper';
+import { getMediaUrl, getEpisodeUrl } from '../utils/routes';
 
 interface AdminDashboardProps {
   items: MediaItem[];
@@ -187,11 +188,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     xml += `  <url><loc>${baseUrl}/?tab=series</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
 
     items.forEach(item => {
-      xml += `  <url><loc>${baseUrl}/?watch=${item.id}</loc><lastmod>${item.createdAt || today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>\n`;
+      xml += `  <url><loc>${baseUrl}${getMediaUrl(item.id)}</loc><lastmod>${(item.createdAt || today).slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>\n`;
       if (item.type === 'series' && item.seasons) {
         item.seasons.forEach(s => {
           s.episodes?.forEach(ep => {
-            xml += `  <url><loc>${baseUrl}/?watch=${item.id}&amp;ep=${ep.episodeNumber || ep.id}</loc><lastmod>${item.createdAt || today}</lastmod><changefreq>daily</changefreq><priority>0.80</priority></url>\n`;
+            xml += `  <url><loc>${baseUrl}${getEpisodeUrl(item.id, ep.episodeNumber || ep.id)}</loc><lastmod>${(item.createdAt || today).slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.80</priority></url>\n`;
           });
         });
       }
@@ -554,7 +555,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           const latestEp = getLatestEpisodeNumber(item);
-                          const itemUrl = `${siteBase}/?watch=${item.id}${latestEp ? `&ep=${latestEp}` : ''}`;
+                          const itemUrl = `${siteBase}${latestEp ? getEpisodeUrl(item.id, latestEp) : getMediaUrl(item.id)}`;
                           navigator.clipboard.writeText(itemUrl);
                           showToast(
                             `تم نسخ رابط الأرشفة لجوجل: ${item.title}${latestEp ? ` (الحلقة ${latestEp})` : ''}`
@@ -789,7 +790,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               item.type === 'series' && latestEp
                                 ? `${item.title} الحلقة ${latestEp}`
                                 : item.title;
-                            const url = `${siteBase}/?watch=${item.id}${latestEp ? `&ep=${latestEp}` : ''}`;
+                            const url = `${siteBase}${latestEp ? getEpisodeUrl(item.id, latestEp) : getMediaUrl(item.id)}`;
                             return `${title}: ${url}`;
                           })
                           .join('\n');
@@ -806,7 +807,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                     {items.map(item => {
                       const latestEp = getLatestEpisodeNumber(item);
-                      const epUrl = `${siteBase}/?watch=${item.id}${latestEp ? `&ep=${latestEp}` : ''}`;
+                      const epUrl = `${siteBase}${latestEp ? getEpisodeUrl(item.id, latestEp) : getMediaUrl(item.id)}`;
                       const titleLabel =
                         item.type === 'series' && latestEp ? `${item.title} - الحلقة ${latestEp}` : item.title;
 
