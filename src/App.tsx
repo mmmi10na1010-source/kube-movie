@@ -557,73 +557,85 @@ export default function App() {
 
             <BrandHub onSelectCategory={handleSelectCategoryFromHub} />
 
-            <Top10Row
-              items={mediaItems}
-              onPlay={handlePlayMedia}
-              onOpenDetails={setDetailsMedia}
-              isSavedInList={isSavedInList}
-              onToggleList={handleToggleWatchlist}
-            />
-
-            {adSettings.isEnabled && adSettings.homeBannerHtml && (
-              <div className="max-w-7xl mx-auto px-4 md:px-8 my-4">
-                <AdSlot htmlContent={adSettings.homeBannerHtml} label="إعلان ممول" />
+            {mediaItems.length === 0 ? (
+              <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-3">
+                <Film className="w-12 h-12 text-zinc-600 mx-auto" />
+                <p className="text-base font-bold text-white">لا توجد أعمال في الكتالوج حالياً</p>
+                <p className="text-xs text-zinc-400">
+                  يمكنك إضافة أفلام ومسلسلات جديدة من لوحة التحكم، أو استعادة القائمة الافتراضية.
+                </p>
               </div>
+            ) : (
+              <>
+                <Top10Row
+                  items={mediaItems}
+                  onPlay={handlePlayMedia}
+                  onOpenDetails={setDetailsMedia}
+                  isSavedInList={isSavedInList}
+                  onToggleList={handleToggleWatchlist}
+                />
+
+                {adSettings.isEnabled && adSettings.homeBannerHtml && (
+                  <div className="max-w-7xl mx-auto px-4 md:px-8 my-4">
+                    <AdSlot htmlContent={adSettings.homeBannerHtml} label="إعلان ممول" />
+                  </div>
+                )}
+
+                <LatestEpisodesRow
+                  items={mediaItems}
+                  onPlayEpisode={(item, epId) => {
+                    setPlayingMedia(item);
+                    setPlayingEpisodeId(epId);
+                    setDetailsMedia(null);
+                  }}
+                  onOpenDetails={setDetailsMedia}
+                />
+
+                <div id="section-arabic_cinema">
+                  <CategoryRow
+                    category={CATEGORIES_ORDERED[0]}
+                    items={mediaItems.filter(i => i.categoryId === 'arabic_cinema')}
+                    onPlay={handlePlayMedia}
+                    onOpenDetails={setDetailsMedia}
+                    isSavedInList={isSavedInList}
+                    onToggleList={handleToggleWatchlist}
+                  />
+                </div>
+
+                <div id="section-foreign_action">
+                  <CategoryRow
+                    category={CATEGORIES_ORDERED[1]}
+                    items={mediaItems.filter(i => i.categoryId === 'foreign_action')}
+                    onPlay={handlePlayMedia}
+                    onOpenDetails={setDetailsMedia}
+                    isSavedInList={isSavedInList}
+                    onToggleList={handleToggleWatchlist}
+                  />
+                </div>
+
+                <div id="section-foreign_drama">
+                  <CategoryRow
+                    category={CATEGORIES_ORDERED[2]}
+                    items={mediaItems.filter(i => i.categoryId === 'foreign_drama')}
+                    onPlay={handlePlayMedia}
+                    onOpenDetails={setDetailsMedia}
+                    isSavedInList={isSavedInList}
+                    onToggleList={handleToggleWatchlist}
+                  />
+                </div>
+
+                <div id="section-foreign_scifi">
+                  <CategoryRow
+                    category={CATEGORIES_ORDERED[3]}
+                    items={mediaItems.filter(i => i.categoryId === 'foreign_scifi')}
+                    onPlay={handlePlayMedia}
+                    onOpenDetails={setDetailsMedia}
+                    isSavedInList={isSavedInList}
+                    onToggleList={handleToggleWatchlist}
+                  />
+                </div>
+              </>
             )}
-
-            <LatestEpisodesRow
-              items={mediaItems}
-              onPlayEpisode={(item, epId) => {
-                setPlayingMedia(item);
-                setPlayingEpisodeId(epId);
-                setDetailsMedia(null);
-              }}
-              onOpenDetails={setDetailsMedia}
-            />
-
-            <div id="section-arabic_cinema">
-              <CategoryRow
-                category={CATEGORIES_ORDERED[0]}
-                items={mediaItems.filter(i => i.categoryId === 'arabic_cinema')}
-                onPlay={handlePlayMedia}
-                onOpenDetails={setDetailsMedia}
-                isSavedInList={isSavedInList}
-                onToggleList={handleToggleWatchlist}
-              />
-            </div>
-
-            <div id="section-foreign_action">
-              <CategoryRow
-                category={CATEGORIES_ORDERED[1]}
-                items={mediaItems.filter(i => i.categoryId === 'foreign_action')}
-                onPlay={handlePlayMedia}
-                onOpenDetails={setDetailsMedia}
-                isSavedInList={isSavedInList}
-                onToggleList={handleToggleWatchlist}
-              />
-            </div>
-
-            <div id="section-foreign_drama">
-              <CategoryRow
-                category={CATEGORIES_ORDERED[2]}
-                items={mediaItems.filter(i => i.categoryId === 'foreign_drama')}
-                onPlay={handlePlayMedia}
-                onOpenDetails={setDetailsMedia}
-                isSavedInList={isSavedInList}
-                onToggleList={handleToggleWatchlist}
-              />
-            </div>
-
-            <div id="section-foreign_scifi">
-              <CategoryRow
-                category={CATEGORIES_ORDERED[3]}
-                items={mediaItems.filter(i => i.categoryId === 'foreign_scifi')}
-                onPlay={handlePlayMedia}
-                onOpenDetails={setDetailsMedia}
-                isSavedInList={isSavedInList}
-                onToggleList={handleToggleWatchlist}
-              />
-            </div>
           </div>
         ) : (
           <div className="max-w-7xl mx-auto px-4 md:px-8 py-8">

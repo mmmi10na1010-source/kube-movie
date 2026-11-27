@@ -155,7 +155,6 @@ export async function deleteMediaItemFromCloud(itemId: string): Promise<void> {
   const docRef = doc(db, KUBE_MEDIA_COLLECTION, itemId);
 
   try {
-    await markCatalogSeeded();
     await deleteDoc(docRef);
   } catch (err) {
     logFirestoreError(err, OperationType.DELETE, path);
