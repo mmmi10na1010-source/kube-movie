@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -113,9 +114,11 @@ export async function saveSingleMediaItemToCloud(item: MediaItem): Promise<void>
     throw new Error('العمل المطلوب حفظه غير صالح أو يفتقد لمعرف ID.');
   }
 
+  const nowIso = new Date().toISOString();
   const normalizedItem: MediaItem = {
     ...item,
-    createdAt: item.createdAt || new Date().toISOString()
+    createdAt: item.createdAt || nowIso,
+    updatedAt: nowIso
   };
 
   const cleanItem = sanitizeForFirestore(normalizedItem);
@@ -155,6 +158,7 @@ export async function deleteMediaItemFromCloud(itemId: string): Promise<void> {
   const docRef = doc(db, KUBE_MEDIA_COLLECTION, itemId);
 
   try {
+    await markCatalogSeeded();
     await deleteDoc(docRef);
   } catch (err) {
     logFirestoreError(err, OperationType.DELETE, path);
@@ -188,8 +192,8 @@ function normalizeMediaItem(data: any): MediaItem | null {
 
 function sortMediaItems(items: MediaItem[]): MediaItem[] {
   return [...items].sort((a, b) => {
-    const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const dateA = (a.updatedAt || a.createdAt) ? new Date(a.updatedAt || a.createdAt).getTime() : 0;
+    const dateB = (b.updatedAt || b.createdAt) ? new Date(b.updatedAt || b.createdAt).getTime() : 0;
     return dateB - dateA;
   });
 }
@@ -201,7 +205,12 @@ export async function fetchGlobalMediaCatalog(): Promise<MediaItem[]> {
     isInitializingCloud = true;
     try {
       const colRef = collection(db, KUBE_MEDIA_COLLECTION);
-      const snapshot = await getDocs(colRef);
+      let snapshot;
+      try {
+        snapshot = await getDocsFromServer(colRef);
+      } catch {
+        snapshot = await getDocs(colRef);
+      }
 
       if (!snapshot.empty) {
         const items: MediaItem[] = [];
@@ -213,14 +222,20 @@ export async function fetchGlobalMediaCatalog(): Promise<MediaItem[]> {
         });
         const sorted = sortMediaItems(items);
         localStorage.setItem(KUBE_MEDIA_STORAGE_KEY, JSON.stringify(sorted));
-        markCatalogSeeded();
+        await markCatalogSeeded();
         return sorted;
       }
 
       // Collection is empty: check whether catalog was already seeded before
       let alreadySeeded = false;
       try {
-        const metaSnap = await getDoc(doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC));
+        const metaRef = doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC);
+        let metaSnap;
+        try {
+          metaSnap = await getDocFromServer(metaRef);
+        } catch {
+          metaSnap = await getDoc(metaRef);
+        }
         alreadySeeded = metaSnap.exists() && Boolean(metaSnap.data()?.seeded);
       } catch (metaErr) {
         logFirestoreError(metaErr, OperationType.GET, `${KUBE_SETTINGS_COLLECTION}/${KUBE_CATALOG_META_DOC}`);
@@ -276,7 +291,13 @@ export const subscribeToGlobalMediaCatalog = (
           return;
         }
         try {
-          const metaSnap = await getDoc(doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC));
+          const metaRef = doc(db, KUBE_SETTINGS_COLLECTION, KUBE_CATALOG_META_DOC);
+          let metaSnap;
+          try {
+            metaSnap = await getDocFromServer(metaRef);
+          } catch {
+            metaSnap = await getDoc(metaRef);
+          }
           const alreadySeeded = metaSnap.exists() && Boolean(metaSnap.data()?.seeded);
           if (!alreadySeeded) {
             return;
@@ -457,7 +478,7 @@ export const logoutAdmin = (): void => {
 };
 
 export const DEFAULT_AD_SETTINGS: AdSettings = {
-  isEnabled: false,
+  isEnabled: true,
   headerScript: '',
   playerBannerHtml: '',
   homeBannerHtml: ''

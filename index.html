@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>كيوبي موفي KuBe Movie | موقع مشاهدة وتحميل الأفلام والمسلسلات العربية والأجنبية مترجمة</title>
     <meta name="description" content="موقع كيوبي موفي KuBe Movie الرسمي لمشاهدة وتحميل أحدث الأفلام والمسلسلات العربية والمصرية والأجنبية المترجمة (أكشن، دراما، إثارة، خيال علمي) كاملة مجاناً وبأعلى جودة FHD." />
-    <meta name="keywords" content="كيوبي موفي, كيوبي سينما, موقع كيوبي موفي, KuBe Movie, kube movie, افلام عربي, مسلسلات عربي, افلام اجنبي مترجمة, مسلسلات اجنبية مترجمة, افلام اكشن, مسلسلات دراما, افلام اثارة, فشار, ماي سيما, ايجي بست" />
+    <meta name="keywords" content="كيوبي موفي, كيوبي موفى, كيوبي سينما, موقع كيوبي موفي, KuBe Movie, KubeMovie, kube movie, kubemovie, افلام عربي, مسلسلات عربي, افلام اجنبي مترجمة, مسلسلات اجنبية مترجمة, افلام اكشن, مسلسلات دراما, افلام اثارة" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <link rel="canonical" id="kube-canonical-link" href="https://kube-movie.mmmi10na1010.workers.dev/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="alternate" type="application/rss+xml" title="كيوبي موفي KuBe Movie RSS" href="/rss.xml" />
     <meta property="og:locale" content="ar_AR" />
     <meta property="og:title" content="كيوبي موفي KuBe Movie | مشاهدة الأفلام والمسلسلات العربية والأجنبية مترجمة" />
     <meta property="og:description" content="منصة كيوبي موفي KuBe Movie - البوابة السينمائية لمشاهدة وتحميل أحدث الأفلام والمسلسلات العربية والأجنبية المترجمة (أكشن، دراما، إثارة، خيال علمي) بجودة عالية 1080p FHD." />
@@ -21,6 +23,11 @@
     <meta name="theme-color" content="#060608" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://3nbf4.com" crossorigin>
+    <link rel="preconnect" href="https://al5sm.com" crossorigin>
+    <link rel="preconnect" href="https://n6wxm.com" crossorigin>
+    <link rel="preconnect" href="https://aarems.org" crossorigin>
+    <link rel="preconnect" href="https://bancadeltempoidea.org" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@700;800&family=Cairo:wght@400;500;600;700;800;900&family=Lemonada:wght@600;700&display=swap" rel="stylesheet">
     <!-- Structured Data for Google (Schema.org) -->
     <script id="kube-schema-jsonld" type="application/ld+json">
@@ -32,7 +39,7 @@
           "@id": "https://kube-movie.mmmi10na1010.workers.dev/#website",
           "url": "https://kube-movie.mmmi10na1010.workers.dev/",
           "name": "كيوبي موفي KuBe Movie",
-          "alternateName": ["كيوبي موفي", "كيوبي سينما", "موقع كيوبي موفي", "KuBe Movie", "KubeMovie"],
+          "alternateName": ["كيوبي موفي", "كيوبي موفى", "كيوبي سينما", "موقع كيوبي موفي", "KuBe Movie", "KubeMovie", "kubemovie"],
           "description": "موقع كيوبي موفي KuBe Movie الرسمي لمشاهدة أحدث الأفلام والمسلسلات العربية والأجنبية المترجمة",
           "inLanguage": "ar",
           "potentialAction": {
@@ -45,7 +52,12 @@
           "@type": "Organization",
           "@id": "https://kube-movie.mmmi10na1010.workers.dev/#organization",
           "name": "كيوبي موفي KuBe Movie",
-          "url": "https://kube-movie.mmmi10na1010.workers.dev/"
+          "url": "https://kube-movie.mmmi10na1010.workers.dev/",
+          "sameAs": [
+            "https://egy-turk.mmmi10na1010.workers.dev/",
+            "https://egyflix.mmmi10na1010.workers.dev/",
+            "https://egy-anime.mmmi10na1010.workers.dev/"
+          ]
         }
       ]
     }
@@ -74,6 +86,13 @@
       </section>
     </div><!-- KUBE_SEO_ROOT_END -->
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+        });
+      }
+    </script>
     <!-- Monetag Vignette (Zone 12366751) -->
     <script>(function(s){s.dataset.zone='12366751',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
 

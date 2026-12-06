@@ -1,6 +1,36 @@
 import React from 'react';
-import { Tv, Film, Clapperboard, Sparkles, Flame } from 'lucide-react';
+import { Tv, Film, Clapperboard, Sparkles, Flame, ArrowUpLeft } from 'lucide-react';
 import { CategoryId, CATEGORIES_ORDERED } from '../types';
+
+const SISTER_PORTALS = [
+  {
+    id: 'egyturk',
+    url: 'https://egy-turk.mmmi10na1010.workers.dev/',
+    first: 'EGY',
+    second: 'TURK',
+    secondClass: 'text-[#ef4444]',
+    titleAr: 'منصة EGY TURK',
+    descAr: 'مسلسلات وأفلام تركية مترجمة'
+  },
+  {
+    id: 'egyflix',
+    url: 'https://egyflix.mmmi10na1010.workers.dev/',
+    first: 'EGY',
+    second: 'FLIX',
+    secondClass: 'text-[#ef4444]',
+    titleAr: 'منصة EGYFLIX',
+    descAr: 'أفلام ومسلسلات أجنبية وأنيميشن'
+  },
+  {
+    id: 'egyanime',
+    url: 'https://egy-anime.mmmi10na1010.workers.dev/',
+    first: 'Egy',
+    second: 'Anime',
+    secondClass: 'text-neutral-200',
+    titleAr: 'منصة EgyAnime',
+    descAr: 'مسلسلات وأفلام الأنمي المترجمة'
+  }
+];
 
 interface BrandHubProps {
   onSelectCategory: (id: CategoryId) => void;
@@ -23,7 +53,7 @@ export const BrandHub: React.FC<BrandHubProps> = ({ onSelectCategory }) => {
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 md:px-8 py-5">
+    <section className="max-w-7xl mx-auto px-4 md:px-8 py-5 space-y-3.5">
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {CATEGORIES_ORDERED.map((cat) => (
           <div
@@ -44,6 +74,37 @@ export const BrandHub: React.FC<BrandHubProps> = ({ onSelectCategory }) => {
               </span>
             </div>
           </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        {SISTER_PORTALS.map((portal) => (
+          <a
+            key={portal.id}
+            href={portal.url}
+            rel="noopener"
+            title={`الانتقال إلى ${portal.titleAr} - ${portal.descAr}`}
+            className="group relative cursor-pointer rounded-xl p-3.5 bg-gradient-to-l from-[#1a0b12] via-[#120d14] to-[#0c0c11] border border-zinc-800/90 hover:border-[#D4A373]/70 shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between gap-2.5 h-20"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="px-2.5 py-2.5 rounded-xl bg-[#09090d] border border-zinc-800 group-hover:border-[#D4A373]/60 shrink-0 flex items-center justify-center">
+                <span dir="ltr" className="font-black text-xs tracking-tight leading-none">
+                  <span className="text-white">{portal.first}</span>
+                  <span className={`${portal.secondClass} ml-0.5`}>{portal.second}</span>
+                </span>
+              </div>
+
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-bold text-white group-hover:text-[#E8C088] transition-colors truncate">
+                  {portal.titleAr}
+                </span>
+                <span className="text-[11px] text-zinc-400 truncate">
+                  {portal.descAr}
+                </span>
+              </div>
+            </div>
+            <ArrowUpLeft className="w-4 h-4 text-[#D4A373] shrink-0 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </a>
         ))}
       </div>
     </section>

@@ -1,6 +1,36 @@
 import React, { useState } from 'react';
-import { Search, Shield, LogOut, Menu, X } from 'lucide-react';
+import { Search, Shield, LogOut, Menu, X, ArrowUpLeft } from 'lucide-react';
 import { KubeLogo } from './KubeLogo';
+
+const SISTER_SITES = [
+  {
+    id: 'egyturk',
+    url: 'https://egy-turk.mmmi10na1010.workers.dev/',
+    first: 'EGY',
+    second: 'TURK',
+    secondClass: 'text-[#ef4444]',
+    labelAr: 'تركي',
+    title: 'منصة ايجي تورك EGY TURK - مسلسلات وأفلام تركية مترجمة'
+  },
+  {
+    id: 'egyflix',
+    url: 'https://egyflix.mmmi10na1010.workers.dev/',
+    first: 'EGY',
+    second: 'FLIX',
+    secondClass: 'text-[#ef4444]',
+    labelAr: 'أجنبي',
+    title: 'منصة ايجي فليكس EGYFLIX - أفلام ومسلسلات أجنبية وانميشن'
+  },
+  {
+    id: 'egyanime',
+    url: 'https://egy-anime.mmmi10na1010.workers.dev/',
+    first: 'Egy',
+    second: 'Anime',
+    secondClass: 'text-neutral-200',
+    labelAr: 'أنمي',
+    title: 'منصة ايجي أنمي EgyAnime - مسلسلات وأفلام الأنمي المترجمة'
+  }
+];
 
 interface NavbarProps {
   activeTab: string;
@@ -41,12 +71,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#060608]/95 backdrop-blur-md border-b border-zinc-800/80 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6 shrink-0">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-4 shrink-0">
           <KubeLogo size="md" onClick={() => onSelectTab('home')} />
         </div>
 
-        <nav className="hidden lg:flex items-center gap-5 text-sm font-semibold">
+        <nav className="hidden lg:flex items-center gap-3.5 xl:gap-4 text-sm font-semibold">
           {navLinks.map((link) => {
             const isActive = activeTab === link.id;
             return (
@@ -66,9 +96,44 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             );
           })}
+
+          <span className="h-5 w-px bg-zinc-800 mx-0.5" aria-hidden="true" />
+
+          <div className="flex items-center gap-1.5">
+            {SISTER_SITES.map((site) => (
+              <a
+                key={site.id}
+                href={site.url}
+                rel="noopener"
+                title={site.title}
+                className="group flex items-center gap-1 px-2 py-1 rounded-lg bg-[#14141c] border border-zinc-800 hover:border-[#D4A373]/70 transition-all whitespace-nowrap"
+              >
+                <span dir="ltr" className="font-black text-[11px] tracking-tight leading-none flex items-center">
+                  <span className="text-white">{site.first}</span>
+                  <span className={`${site.secondClass} ml-0.5`}>{site.second}</span>
+                </span>
+                <span className="hidden xl:inline text-[10px] font-bold text-zinc-300 group-hover:text-white">
+                  {site.labelAr}
+                </span>
+              </a>
+            ))}
+          </div>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <a
+            href={SISTER_SITES[1].url}
+            rel="noopener"
+            title={SISTER_SITES[1].title}
+            className="lg:hidden flex items-center gap-1 px-2 py-1 rounded-lg bg-[#14141c] border border-zinc-800 hover:border-[#D4A373]/70 text-[11px] transition-colors whitespace-nowrap"
+          >
+            <span dir="ltr" className="font-black leading-none">
+              <span className="text-white">EGY</span>
+              <span className="text-[#ef4444]">FLIX</span>
+            </span>
+            <ArrowUpLeft className="w-3 h-3 text-[#D4A373]" />
+          </a>
+
           <div className="relative flex items-center">
             {showSearchInput ? (
               <div className="flex items-center bg-[#14141c] border border-[#9F1239]/60 rounded-lg px-3 py-1.5 w-44 sm:w-60 transition-all">
@@ -162,6 +227,24 @@ export const Navbar: React.FC<NavbarProps> = ({
               {link.label}
             </button>
           ))}
+
+          <div className="pt-2 mt-2 border-t border-zinc-800/80 grid grid-cols-3 gap-2">
+            {SISTER_SITES.map((site) => (
+              <a
+                key={site.id}
+                href={site.url}
+                rel="noopener"
+                title={site.title}
+                className="flex flex-col items-center justify-center px-2 py-2 rounded-lg bg-[#14141c] border border-zinc-800 hover:border-[#D4A373]/70 text-center"
+              >
+                <span dir="ltr" className="font-black text-xs leading-none">
+                  <span className="text-white">{site.first}</span>
+                  <span className={`${site.secondClass} ml-0.5`}>{site.second}</span>
+                </span>
+                <span className="text-[10px] text-zinc-400 mt-1">{site.labelAr}</span>
+              </a>
+            ))}
+          </div>
         </div>
       )}
     </header>
