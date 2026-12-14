@@ -1101,6 +1101,31 @@ export default {
       return Response.redirect(target.toString(), 301);
     }
 
+    // 6b. Edge poster proxy for anti-hotlink thumbnails
+    const posterProxyMatch = url.pathname.match(/^\/poster-cdn\/([a-zA-Z0-9._-]+)$/);
+    if (posterProxyMatch) {
+      const thumbFile = posterProxyMatch[1];
+      const upstreamUrl = `https://e.cimalight.co/uploads/thumbs/${thumbFile}`;
+      try {
+        const imgRes = await fetch(upstreamUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36",
+            "Referer": "https://e.cimalight.co/"
+          }
+        });
+        if (!imgRes.ok) {
+          return new Response("Poster Not Found", { status: 404 });
+        }
+        const headers = new Headers();
+        headers.set("content-type", imgRes.headers.get("content-type") || "image/jpeg");
+        headers.set("cache-control", "public, max-age=604800");
+        headers.set("access-control-allow-origin", "*");
+        return new Response(imgRes.body, { status: 200, headers });
+      } catch {
+        return new Response("Upstream Error", { status: 502 });
+      }
+    }
+
     // 7. Static files with extensions (excluding /watch/*) pass directly to ASSETS without SPA 200 fallback
     const isWatchPath = /^\/watch(\/|$)/.test(url.pathname);
     const hasFileExt = /\.[a-zA-Z0-9]{1,8}$/.test(url.pathname);
