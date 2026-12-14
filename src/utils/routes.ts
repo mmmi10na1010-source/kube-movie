@@ -1,13 +1,25 @@
 import { MediaItem } from '../types';
 
 export interface ParsedAppRoute {
-  mode: 'home' | 'details' | 'episode';
+  mode: 'home' | 'details' | 'episode' | 'notfound';
   watchId?: string;
   epParam?: string;
   autoplay?: boolean;
+  isPlay?: boolean;
   tab?: string;
   search?: string;
 }
+
+const VALID_TABS = new Set([
+  'home',
+  'arabic',
+  'action',
+  'drama',
+  'scifi',
+  'movies',
+  'series',
+  'mylist'
+]);
 
 export const getHomeUrl = (tab?: string): string => {
   if (!tab || tab === 'home') return '/';
@@ -50,7 +62,8 @@ export const parseAppRoute = (
       mode: 'episode',
       watchId: decodeURIComponent(epMatch[1]),
       epParam: decodeURIComponent(epMatch[2]),
-      autoplay: true
+      autoplay: true,
+      isPlay: false
     };
   }
 
@@ -60,7 +73,8 @@ export const parseAppRoute = (
     return {
       mode: 'details',
       watchId: decodeURIComponent(playMatch[1]),
-      autoplay: true
+      autoplay: true,
+      isPlay: true
     };
   }
 
@@ -70,24 +84,37 @@ export const parseAppRoute = (
     return {
       mode: 'details',
       watchId: decodeURIComponent(watchMatch[1]),
-      autoplay: false
+      autoplay: false,
+      isPlay: false
     };
+  }
+
+  if (cleanPath === '/watch' || cleanPath.startsWith('/watch/')) {
+    return { mode: 'notfound' };
   }
 
   // Legacy query parameter support: /?watch=:id&ep=:epNum
   const watchParam = params.get('watch');
   const epParam = params.get('ep') || params.get('episode') || undefined;
-  if (watchParam) {
+  if (watchParam && (cleanPath === '/' || cleanPath === '/index.html')) {
     return {
       mode: epParam ? 'episode' : 'details',
       watchId: watchParam,
       epParam,
-      autoplay: Boolean(epParam)
+      autoplay: Boolean(epParam),
+      isPlay: false
     };
+  }
+
+  if (cleanPath !== '/' && cleanPath !== '/index.html') {
+    return { mode: 'notfound' };
   }
 
   const tab = params.get('tab') || undefined;
   const searchQuery = params.get('search') || undefined;
+  if (tab && !VALID_TABS.has(tab) && !searchQuery) {
+    return { mode: 'notfound' };
+  }
 
   return {
     mode: 'home',

@@ -179,7 +179,8 @@ export default function App() {
     setRoute({
       mode: 'details',
       watchId: item.id,
-      autoplay
+      autoplay,
+      isPlay: autoplay && item.type === 'movie'
     });
     pushPath(autoplay && item.type === 'movie' ? getMoviePlayUrl(item.id) : getMediaUrl(item.id));
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -241,10 +242,22 @@ export default function App() {
     }
   }, [activeRouteItem, route.mode, route.epParam, pushPath]);
 
+  const isInvalidEpisodeRoute = useMemo(() => {
+    if (route.mode !== 'episode' || !activeRouteItem) return false;
+    if (activeRouteItem.type === 'movie') return true;
+    const targetNum = Number(route.epParam);
+    for (const s of activeRouteItem.seasons || []) {
+      const found = s.episodes?.find(
+        e => e.episodeNumber === targetNum || String(e.id) === String(route.epParam)
+      );
+      if (found) return false;
+    }
+    return true;
+  }, [route.mode, route.epParam, activeRouteItem]);
+
   // Dynamic SEO Head Metadata & Schema.org JSON-LD per standalone page
   useEffect(() => {
     const origin = window.location.origin;
-
     const setMeta = (name: string, content: string, isProperty = false) => {
       const attr = isProperty ? 'property' : 'name';
       let meta = document.querySelector(`meta[${attr}="${name}"]`);
@@ -270,20 +283,81 @@ export default function App() {
       link.setAttribute('href', href);
     };
 
-    if (activeRouteItem && route.mode !== 'home') {
-      const isMovie = activeRouteItem.type === 'movie';
+    const setRelLink = (rel: 'prev' | 'next', href: string | null) => {
+      const existing = document.querySelector(`link[rel="${rel}"][data-kube-nav="true"]`);
+      if (!href) {
+        if (existing) existing.remove();
+        return;
+      }
+      const linkEl = (existing as HTMLLinkElement) || document.createElement('link');
+      linkEl.setAttribute('rel', rel);
+      linkEl.setAttribute('href', href);
+      linkEl.setAttribute('data-kube-nav', 'true');
+      if (!existing) document.head.appendChild(linkEl);
+    };
 
+    let script = document.getElementById('kube-schema-jsonld') as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'kube-schema-jsonld';
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+
+    const is404 =
+      route.mode === 'notfound' ||
+      (route.mode !== 'home' && isCatalogLoaded && (!activeRouteItem || isInvalidEpisodeRoute));
+
+    if (is404) {
+      setRelLink('prev', null);
+      setRelLink('next', null);
+      const pageTitle = 'الصفحة غير موجودة (404) | كيوبي موفي KuBe Movie';
+      const metaDesc = 'عذراً، الصفحة أو العمل المطلوب غير متوفر حالياً على منصة كيوبي موفي KuBe Movie.';
+      document.title = pageTitle;
+      setMeta('robots', 'noindex, nofollow');
+      setMeta('googlebot', 'noindex, nofollow');
+      setMeta('description', metaDesc);
+      setMeta('og:title', pageTitle, true);
+      setMeta('og:description', metaDesc, true);
+      setMeta('og:url', `${origin}/`, true);
+      setCanonical(`${origin}/`);
+      script.text = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: pageTitle,
+        description: metaDesc,
+        url: `${origin}/`,
+        inLanguage: 'ar'
+      });
+      return;
+    }
+
+    if (activeRouteItem && (route.mode === 'details' || route.mode === 'episode')) {
+      const isMovie = activeRouteItem.type === 'movie';
       let currentEpNumber: number | null = null;
+      let prevEpUrl: string | null = null;
+      let nextEpUrl: string | null = null;
+      let matchedSeasonNum = 1;
+      let matchedEpDesc = '';
+
       if (!isMovie && route.mode === 'episode' && activeRouteItem.seasons) {
-        const targetNum = Number(route.epParam);
+        const flatEps: Array<{ seasonNum: number; epNum: number; desc: string }> = [];
         for (const s of activeRouteItem.seasons) {
-          const found = s.episodes?.find(
-            e => e.episodeNumber === targetNum || String(e.id) === String(route.epParam)
-          );
-          if (found && typeof found.episodeNumber === 'number') {
-            currentEpNumber = found.episodeNumber;
-            break;
+          for (const e of s.episodes || []) {
+            if (typeof e.episodeNumber === 'number') {
+              flatEps.push({ seasonNum: s.seasonNumber || 1, epNum: e.episodeNumber, desc: e.description || '' });
+            }
           }
+        }
+        flatEps.sort((a, b) => a.epNum - b.epNum);
+        const targetNum = Number(route.epParam);
+        const idx = flatEps.findIndex(e => e.epNum === targetNum);
+        if (idx >= 0) {
+          currentEpNumber = flatEps[idx].epNum;
+          matchedSeasonNum = flatEps[idx].seasonNum;
+          matchedEpDesc = flatEps[idx].desc;
+          if (idx > 0) prevEpUrl = `${origin}${getEpisodeUrl(activeRouteItem.id, flatEps[idx - 1].epNum)}`;
+          if (idx < flatEps.length - 1) nextEpUrl = `${origin}${getEpisodeUrl(activeRouteItem.id, flatEps[idx + 1].epNum)}`;
         }
       }
 
@@ -294,40 +368,39 @@ export default function App() {
       const currentUrl = `${origin}${canonicalPath}`;
 
       const pageTitle = isMovie
-        ? `مشاهدة فيلم ${activeRouteItem.title} مترجم كامل HD اون لاين | كيوبي موفي KuBe Movie`
+        ? `مشاهدة فيلم ${activeRouteItem.title} (${activeRouteItem.releaseYear}) كامل HD اون لاين | كيوبي موفي KuBe Movie`
         : currentEpNumber !== null
-          ? `مشاهدة مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} مترجمة HD اون لاين | كيوبي موفي KuBe Movie`
-          : `مشاهدة مسلسل ${activeRouteItem.title} كامل مترجم بجودة عالية FHD | كيوبي موفي KuBe Movie`;
+          ? `مشاهدة مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} HD اون لاين | كيوبي موفي KuBe Movie`
+          : `مشاهدة مسلسل ${activeRouteItem.title} (${activeRouteItem.releaseYear}) كامل بجودة عالية FHD | كيوبي موفي KuBe Movie`;
 
       const metaDesc = isMovie
-        ? `مشاهدة وتحميل فيلم ${activeRouteItem.title} (${activeRouteItem.releaseYear}) ${activeRouteItem.genres?.join('، ') || ''} بجودة 1080p FHD مع سيرفرات سريعة VIP على كيوبي موفي KuBe Movie.`
+        ? `مشاهدة وتحميل فيلم ${activeRouteItem.title} (${activeRouteItem.releaseYear}) ${activeRouteItem.genres?.join('، ') || ''} بجودة 1080p FHD على كيوبي موفي KuBe Movie.`
         : currentEpNumber !== null
-          ? `مشاهدة وتحميل مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} (${activeRouteItem.releaseYear}) مترجمة كاملة بجودة عالية 1080p FHD مع سيرفرات مشاهدة سريعة VIP على كيوبي موفي.`
-          : `مشاهدة وتحميل مسلسل ${activeRouteItem.title} (${activeRouteItem.releaseYear}) كامل جميع الحلقات مترجم بجودة 1080p FHD على كيوبي موفي.`;
+          ? `مشاهدة وتحميل مسلسل ${activeRouteItem.title} الحلقة ${currentEpNumber} (${activeRouteItem.releaseYear}) كاملة بجودة عالية 1080p FHD على كيوبي موفي.`
+          : `مشاهدة وتحميل مسلسل ${activeRouteItem.title} (${activeRouteItem.releaseYear}) كامل جميع الحلقات بجودة 1080p FHD على كيوبي موفي.`;
 
-      const posterImg = activeRouteItem.posterUrl || activeRouteItem.backdropUrl || `${origin}/favicon.ico`;
+      const posterImg = activeRouteItem.posterUrl || activeRouteItem.backdropUrl || '';
+      const robotsValue = route.isPlay
+        ? 'noindex, follow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
       document.title = pageTitle;
+      setMeta('robots', robotsValue);
+      setMeta('googlebot', robotsValue);
       setMeta('description', metaDesc);
       setMeta('og:title', pageTitle, true);
       setMeta('og:description', metaDesc, true);
       setMeta('og:url', currentUrl, true);
       setCanonical(currentUrl);
+      setRelLink('prev', prevEpUrl);
+      setRelLink('next', nextEpUrl);
       if (posterImg) {
         setMeta('og:image', posterImg, true);
         setMeta('twitter:image', posterImg);
       }
-      setMeta('og:type', isMovie ? 'video.movie' : 'video.tv_show', true);
+      setMeta('og:type', isMovie ? 'video.movie' : currentEpNumber !== null ? 'video.episode' : 'video.tv_show', true);
       setMeta('twitter:title', pageTitle);
       setMeta('twitter:description', metaDesc);
-
-      let script = document.getElementById('kube-schema-jsonld') as HTMLScriptElement | null;
-      if (!script) {
-        script = document.createElement('script');
-        script.id = 'kube-schema-jsonld';
-        script.type = 'application/ld+json';
-        document.head.appendChild(script);
-      }
 
       const categoryNames: Record<string, string> = {
         arabic_cinema: 'أفلام ومسلسلات عربية',
@@ -344,102 +417,110 @@ export default function App() {
       const catLabel = categoryNames[activeRouteItem.categoryId] || 'أفلام ومسلسلات';
       const catTab = categoryTabs[activeRouteItem.categoryId] || 'home';
 
-      const schemaData = {
+      const mainEntity: Record<string, unknown> = isMovie
+        ? {
+            '@type': 'Movie',
+            name: activeRouteItem.title,
+            alternateName: activeRouteItem.originalTitle || undefined,
+            image: posterImg || undefined,
+            description: activeRouteItem.synopsis || metaDesc,
+            datePublished: `${activeRouteItem.releaseYear}-01-01`,
+            genre: activeRouteItem.genres,
+            inLanguage: 'ar',
+            url: currentUrl
+          }
+        : currentEpNumber !== null
+          ? {
+              '@type': 'TVEpisode',
+              name: `${activeRouteItem.title} - الحلقة ${currentEpNumber}`,
+              episodeNumber: currentEpNumber,
+              description: matchedEpDesc || activeRouteItem.synopsis || metaDesc,
+              image: posterImg || undefined,
+              inLanguage: 'ar',
+              url: currentUrl,
+              partOfSeason: {
+                '@type': 'TVSeason',
+                seasonNumber: matchedSeasonNum,
+                name: `الموسم ${matchedSeasonNum}`
+              },
+              partOfSeries: {
+                '@type': 'TVSeries',
+                name: activeRouteItem.title,
+                url: `${origin}${getMediaUrl(activeRouteItem.id)}`
+              }
+            }
+          : {
+              '@type': 'TVSeries',
+              name: activeRouteItem.title,
+              alternateName: activeRouteItem.originalTitle || undefined,
+              image: posterImg || undefined,
+              description: activeRouteItem.synopsis || metaDesc,
+              datePublished: `${activeRouteItem.releaseYear}-01-01`,
+              genre: activeRouteItem.genres,
+              numberOfSeasons: activeRouteItem.seasons?.length || undefined,
+              inLanguage: 'ar',
+              url: currentUrl
+            };
+
+      script.text = JSON.stringify({
         '@context': 'https://schema.org',
         '@graph': [
-          {
-            '@type': isMovie ? 'Movie' : currentEpNumber !== null ? 'TVEpisode' : 'TVSeries',
-            'name': isMovie
-              ? activeRouteItem.title
-              : currentEpNumber !== null
-                ? `${activeRouteItem.title} الحلقة ${currentEpNumber}`
-                : activeRouteItem.title,
-            'alternateName': activeRouteItem.originalTitle || undefined,
-            'headline': isMovie
-              ? activeRouteItem.title
-              : currentEpNumber !== null
-                ? `${activeRouteItem.title} الحلقة ${currentEpNumber}`
-                : activeRouteItem.title,
-            'episodeNumber': currentEpNumber ?? undefined,
-            'partOfSeries': !isMovie
-              ? {
-                  '@type': 'TVSeries',
-                  'name': activeRouteItem.title,
-                  'url': `${origin}${getMediaUrl(activeRouteItem.id)}`
-                }
-              : undefined,
-            'image': posterImg,
-            'description': activeRouteItem.synopsis,
-            'datePublished': `${activeRouteItem.releaseYear}-01-01`,
-            'genre': activeRouteItem.genres,
-            'inLanguage': 'ar',
-            'url': currentUrl,
-            'aggregateRating': {
-              '@type': 'AggregateRating',
-              'ratingValue': activeRouteItem.rating || 8.6,
-              'bestRating': 10,
-              'ratingCount':
-                activeRouteItem.views && activeRouteItem.views > 20 ? activeRouteItem.views : 1850
-            },
-            'offers': {
-              '@type': 'Offer',
-              'price': '0',
-              'priceCurrency': 'USD',
-              'availability': 'https://schema.org/InStock',
-              'url': currentUrl
-            }
-          },
+          mainEntity,
           {
             '@type': 'BreadcrumbList',
-            'itemListElement': [
-              {
-                '@type': 'ListItem',
-                'position': 1,
-                'name': 'الرئيسية',
-                'item': `${origin}/`
-              },
-              {
-                '@type': 'ListItem',
-                'position': 2,
-                'name': catLabel,
-                'item': `${origin}${getHomeUrl(catTab)}`
-              },
-              {
-                '@type': 'ListItem',
-                'position': 3,
-                'name': activeRouteItem.title,
-                'item': `${origin}${getMediaUrl(activeRouteItem.id)}`
-              },
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'الرئيسية', item: `${origin}/` },
+              { '@type': 'ListItem', position: 2, name: catLabel, item: `${origin}${getHomeUrl(catTab)}` },
+              { '@type': 'ListItem', position: 3, name: activeRouteItem.title, item: `${origin}${getMediaUrl(activeRouteItem.id)}` },
               ...(currentEpNumber !== null
-                ? [
-                    {
-                      '@type': 'ListItem',
-                      'position': 4,
-                      'name': `الحلقة ${currentEpNumber}`,
-                      'item': currentUrl
-                    }
-                  ]
+                ? [{ '@type': 'ListItem', position: 4, name: `الحلقة ${currentEpNumber}`, item: currentUrl }]
                 : [])
             ]
           }
         ]
-      };
-      script.text = JSON.stringify(schemaData);
+      });
     } else if (searchQuery.trim()) {
-      document.title = `بحث عن "${searchQuery}" - مشاهدة أفلام ومسلسلات | كيوبي موفي KuBe Movie`;
+      setRelLink('prev', null);
+      setRelLink('next', null);
+      const searchTitle = `نتائج البحث عن "${searchQuery.trim()}" | كيوبي موفي KuBe Movie`;
+      const searchDesc = `نتائج البحث عن ${searchQuery.trim()} في أفلام ومسلسلات كيوبي موفي KuBe Movie.`;
+      document.title = searchTitle;
+      setMeta('robots', 'noindex, follow');
+      setMeta('googlebot', 'noindex, follow');
+      setMeta('description', searchDesc);
+      setMeta('og:title', searchTitle, true);
+      setMeta('og:description', searchDesc, true);
+      setMeta('og:url', `${origin}/`, true);
+      setCanonical(`${origin}/`);
     } else {
-      document.title = 'كيوبي موفي KuBe Movie | موقع مشاهدة وتحميل الأفلام والمسلسلات العربية والأجنبية مترجمة';
+      setRelLink('prev', null);
+      setRelLink('next', null);
+      const isMyList = activeTab === 'mylist';
+      const tabTitles: Record<string, string> = {
+        home: 'كيوبي موفي KuBe Movie | موقع مشاهدة وتحميل الأفلام والمسلسلات العربية والأجنبية مترجمة',
+        arabic: 'أفلام ومسلسلات عربية ومصرية حصرية HD | كيوبي موفي KuBe Movie',
+        action: 'أفلام ومسلسلات أكشن وإثارة أجنبية مترجمة HD | كيوبي موفي KuBe Movie',
+        drama: 'مسلسلات وأفلام دراما أجنبية مترجمة كاملة HD | كيوبي موفي KuBe Movie',
+        scifi: 'أفلام ومسلسلات خيال علمي ورعب مترجمة 4K HD | كيوبي موفي KuBe Movie',
+        movies: 'جميع الأفلام العربية والأجنبية المترجمة 4K HD | كيوبي موفي KuBe Movie',
+        series: 'جميع المسلسلات العربية والأجنبية المترجمة كاملة HD | كيوبي موفي KuBe Movie',
+        mylist: 'قائمتي الخاصة | كيوبي موفي KuBe Movie'
+      };
+      const pageTitle = tabTitles[activeTab] || tabTitles.home;
       const homeDesc =
         'موقع كيوبي موفي KuBe Movie الرسمي لمشاهدة وتحميل أحدث الأفلام والمسلسلات العربية والمصرية والأجنبية المترجمة (أكشن، دراما، إثارة، خيال علمي) كاملة مجاناً وبأعلى جودة FHD.';
-      const canonicalHome = activeTab && activeTab !== 'home' ? `${origin}${getHomeUrl(activeTab)}` : `${origin}/`;
+      const canonicalHome = activeTab && activeTab !== 'home' && !isMyList ? `${origin}${getHomeUrl(activeTab)}` : `${origin}/`;
+      const robotsVal = isMyList ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+      document.title = pageTitle;
+      setMeta('robots', robotsVal);
+      setMeta('googlebot', robotsVal);
       setMeta('description', homeDesc);
-      setMeta('og:title', 'كيوبي موفي KuBe Movie | أفلام ومسلسلات عربية وأجنبية مترجمة', true);
+      setMeta('og:title', pageTitle, true);
       setMeta('og:description', homeDesc, true);
       setMeta('og:url', canonicalHome, true);
       setCanonical(canonicalHome);
     }
-  }, [activeRouteItem, route.mode, route.epParam, searchQuery, activeTab]);
-
+  }, [activeRouteItem, route.mode, route.epParam, route.isPlay, isCatalogLoaded, isInvalidEpisodeRoute, searchQuery, activeTab]);
   const featuredItem = useMemo(() => {
     return mediaItems.find(i => i.isFeatured) || mediaItems[0];
   }, [mediaItems]);
@@ -558,7 +639,7 @@ export default function App() {
     return result;
   }, [mediaItems, searchQuery, activeTab, selectedCategoryFilter, myListIds]);
 
-  const isWatchRoute = route.mode !== 'home' && !searchQuery.trim();
+  const isWatchRoute = (route.mode === 'details' || route.mode === 'episode' || route.mode === 'notfound') && !searchQuery.trim();
 
   return (
     <div className="min-h-screen bg-[#060608] text-zinc-100 flex flex-col selection:bg-red-600 selection:text-white">
@@ -624,7 +705,7 @@ export default function App() {
             )}
           </div>
         ) : isWatchRoute ? (
-          activeRouteItem ? (
+          route.mode !== 'notfound' && activeRouteItem && !isInvalidEpisodeRoute ? (
             <MediaPage
               item={activeRouteItem}
               allItems={mediaItems}

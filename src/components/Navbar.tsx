@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Search, Shield, LogOut, Menu, X, ArrowUpLeft } from 'lucide-react';
 import { KubeLogo } from './KubeLogo';
+import { getHomeUrl } from '../utils/routes';
 
 const SISTER_SITES = [
   {
@@ -73,16 +74,29 @@ export const Navbar: React.FC<NavbarProps> = ({
     <header className="sticky top-0 z-40 w-full bg-[#060608]/95 backdrop-blur-md border-b border-zinc-800/80 transition-colors">
       <div className="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
         <div className="flex items-center gap-4 shrink-0">
-          <KubeLogo size="md" onClick={() => onSelectTab('home')} />
+          <a
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              onSelectTab('home');
+            }}
+            aria-label="KuBe Movie الرئيسية"
+          >
+            <KubeLogo size="md" />
+          </a>
         </div>
 
         <nav className="hidden lg:flex items-center gap-3.5 xl:gap-4 text-sm font-semibold">
           {navLinks.map((link) => {
             const isActive = activeTab === link.id;
             return (
-              <button
+              <a
                 key={link.id}
-                onClick={() => onSelectTab(link.id)}
+                href={getHomeUrl(link.id)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectTab(link.id);
+                }}
                 className={`transition-colors whitespace-nowrap py-1 relative ${
                   isActive
                     ? 'text-white font-bold'
@@ -93,7 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {isActive && (
                   <span className="absolute -bottom-1 inset-x-0 h-0.5 bg-[#9F1239] rounded-full" />
                 )}
-              </button>
+              </a>
             );
           })}
 
@@ -212,9 +226,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileMenuOpen && (
         <div className="lg:hidden bg-[#0c0c12] border-b border-zinc-800 px-4 py-3 space-y-1.5">
           {navLinks.map((link) => (
-            <button
+            <a
               key={link.id}
-              onClick={() => {
+              href={getHomeUrl(link.id)}
+              onClick={(e) => {
+                e.preventDefault();
                 onSelectTab(link.id);
                 setMobileMenuOpen(false);
               }}
@@ -225,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               {link.label}
-            </button>
+            </a>
           ))}
 
           <div className="pt-2 mt-2 border-t border-zinc-800/80 grid grid-cols-3 gap-2">
